@@ -12,6 +12,14 @@ final class SubscriptionTests: XCTestCase {
         utc.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    private func date(
+        _ year: Int, _ month: Int, _ day: Int, hour: Int, minute: Int = 0
+    ) -> Date {
+        utc.date(from: DateComponents(
+            year: year, month: month, day: day, hour: hour, minute: minute
+        ))!
+    }
+
     private func subscription(
         id: UUID = UUID(),
         amount: Int = 1_000,
@@ -101,6 +109,37 @@ final class SubscriptionTests: XCTestCase {
         let item = subscription(renewal: date(2026, 1, 15))
         let result = SubscriptionMath.normalized(item, after: date(2026, 4, 20), calendar: utc)
         XCTAssertEqual(result.nextRenewal, date(2026, 5, 15))
+    }
+
+    func testEditorRenewalDateKeepsStoredAnchorWhenVisibleDateUnchanged() {
+        let storedAnchor = date(2026, 7, 15, hour: 12)
+        let result = SubscriptionMath.editorRenewalDate(
+            selectedDate: date(2026, 7, 15),
+            displayedNormalizedDate: date(2026, 7, 15),
+            storedRenewalAnchor: storedAnchor,
+            calendar: utc
+        )
+        XCTAssertEqual(result, storedAnchor)
+    }
+
+    func testEditorRenewalDateReturnsSelectedDateWhenChanged() {
+        let result = SubscriptionMath.editorRenewalDate(
+            selectedDate: date(2026, 3, 1),
+            displayedNormalizedDate: date(2026, 2, 28),
+            storedRenewalAnchor: date(2026, 1, 31),
+            calendar: utc
+        )
+        XCTAssertEqual(result, date(2026, 3, 1))
+    }
+
+    func testEditorRenewalDateKeepsJan31AnchorWhenDisplayedAsFeb28() {
+        let result = SubscriptionMath.editorRenewalDate(
+            selectedDate: date(2026, 2, 28),
+            displayedNormalizedDate: date(2026, 2, 28),
+            storedRenewalAnchor: date(2026, 1, 31),
+            calendar: utc
+        )
+        XCTAssertEqual(result, date(2026, 1, 31))
     }
 
     func testReminderWindowIncludesLeadDayAndRenewalDay() {

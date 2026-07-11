@@ -428,11 +428,11 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
                     existing.name = name
                     existing.amountCents = amountCents
                     existing.cadence = cadenceValue
-                    if self.isSameDay(renewalDate, initial.renewal) {
-                        existing.nextRenewal = initial.storedRenewalAnchor ?? existing.nextRenewal
-                    } else {
-                        existing.nextRenewal = renewalDate
-                    }
+                    existing.nextRenewal = SubscriptionMath.editorRenewalDate(
+                        selectedDate: renewalDate,
+                        displayedNormalizedDate: initial.renewal,
+                        storedRenewalAnchor: initial.storedRenewalAnchor
+                    )
                     existing.category = category
                     existing.billingURL = billingURL
                     existing.reminderDays = reminderDays
@@ -499,10 +499,6 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
 
     private func normalizedRenewalDate(for item: Subscription, now: Date = Date()) -> Date {
         SubscriptionMath.normalized(item, after: now).nextRenewal
-    }
-
-    private func isSameDay(_ lhs: Date, _ rhs: Date, calendar: Calendar = .current) -> Bool {
-        calendar.startOfDay(for: lhs) == calendar.startOfDay(for: rhs)
     }
 
     private func normalizedOptionalText(_ text: String) -> String? {

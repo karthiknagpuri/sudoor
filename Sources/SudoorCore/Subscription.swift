@@ -108,6 +108,20 @@ public enum SubscriptionMath {
         return result
     }
 
+    public static func editorRenewalDate(
+        selectedDate: Date,
+        displayedNormalizedDate: Date,
+        storedRenewalAnchor: Date?,
+        calendar: Calendar = .current
+    ) -> Date {
+        let selectedDay = calendar.startOfDay(for: selectedDate)
+        let displayedDay = calendar.startOfDay(for: displayedNormalizedDate)
+        if selectedDay == displayedDay, let storedRenewalAnchor {
+            return storedRenewalAnchor
+        }
+        return selectedDate
+    }
+
     public static func monthlyEquivalentCents(_ items: [Subscription]) -> Decimal {
         items.filter(\.isActive).reduce(Decimal.zero) { total, item in
             total + (item.cadence == .monthly
