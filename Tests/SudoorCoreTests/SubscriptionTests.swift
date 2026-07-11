@@ -43,6 +43,18 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(result.nextRenewal, date(2026, 2, 28))
     }
 
+    func testYearlyLeapDayClampsToNonLeapFebruary() {
+        let item = subscription(cadence: .yearly, renewal: date(2024, 2, 29))
+        let result = SubscriptionMath.normalized(item, after: date(2025, 2, 1), calendar: utc)
+        XCTAssertEqual(result.nextRenewal, date(2025, 2, 28))
+    }
+
+    func testStaleMonthlyRenewalPreservesAnchorAcrossShortMonth() {
+        let item = subscription(renewal: date(2026, 1, 31))
+        let result = SubscriptionMath.normalized(item, after: date(2026, 3, 1), calendar: utc)
+        XCTAssertEqual(result.nextRenewal, date(2026, 3, 31))
+    }
+
     func testStaleRenewalAdvancesUntilFuture() {
         let item = subscription(renewal: date(2026, 1, 15))
         let result = SubscriptionMath.normalized(item, after: date(2026, 4, 20), calendar: utc)

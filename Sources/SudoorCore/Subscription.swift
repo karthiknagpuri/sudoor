@@ -90,21 +90,20 @@ public enum SubscriptionMath {
             let destinationParts = calendar.dateComponents(
                 [.year, .month], from: destination
             )
-            var target = DateComponents(
+            guard let validDays = calendar.range(of: .day, in: .month, for: destination),
+                  let anchorDay = anchor.day
+            else { return item }
+            let clampedDay = min(
+                max(anchorDay, validDays.lowerBound),
+                validDays.upperBound - 1
+            )
+            let target = DateComponents(
                 year: destinationParts.year,
                 month: destinationParts.month,
-                day: anchor.day
+                day: clampedDay
             )
-            if let exact = calendar.date(from: target) {
-                result.nextRenewal = exact
-            } else {
-                target.day = 1
-                guard let monthStart = calendar.date(from: target),
-                      let nextMonth = calendar.date(byAdding: .month, value: 1, to: monthStart),
-                      let lastDay = calendar.date(byAdding: .day, value: -1, to: nextMonth)
-                else { return item }
-                result.nextRenewal = lastDay
-            }
+            guard let renewal = calendar.date(from: target) else { return item }
+            result.nextRenewal = renewal
         }
         return result
     }
