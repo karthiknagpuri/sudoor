@@ -37,6 +37,13 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(SubscriptionMath.annualizedCents(items), 24_000)
     }
 
+    func testCalendarMonthStartUsesProvidedTimeZone() {
+        XCTAssertEqual(
+            SubscriptionMath.calendarMonthStart(containing: date(2026, 7, 11), calendar: utc),
+            date(2026, 7, 1)
+        )
+    }
+
     func testMonthlyRenewalClampsToShortMonth() {
         let item = subscription(renewal: date(2026, 1, 31))
         let result = SubscriptionMath.normalized(item, after: date(2026, 2, 1), calendar: utc)

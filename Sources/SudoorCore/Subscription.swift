@@ -122,6 +122,12 @@ public enum SubscriptionMath {
         }
     }
 
+    public static func calendarMonthStart(
+        containing date: Date, calendar: Calendar = .current
+    ) -> Date {
+        calendar.date(from: calendar.dateComponents([.year, .month], from: date))!
+    }
+
     public static func upcoming(
         _ items: [Subscription], after now: Date = Date(), limit: Int,
         calendar: Calendar = .current
