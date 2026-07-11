@@ -27,6 +27,32 @@ final class SubscriptionTests: XCTestCase {
         )
     }
 
+    private func assertValidationError(
+        _ expected: SubscriptionValidationError,
+        name: String = "Test",
+        amountCents: Int = 1_000,
+        nextRenewal: Date = Date(timeIntervalSinceReferenceDate: 0),
+        reminderDays: Int = 3,
+        billingURL: URL? = URL(string: "https://example.com"),
+        now: Date = Date(timeIntervalSinceReferenceDate: 0)
+    ) {
+        XCTAssertThrowsError(try Subscription.validate(
+            name: name,
+            amountCents: amountCents,
+            nextRenewal: nextRenewal,
+            reminderDays: reminderDays,
+            billingURL: billingURL,
+            now: now,
+            calendar: utc
+        )) { error in
+            guard let validationError = error as? SubscriptionValidationError else {
+                XCTFail("Expected SubscriptionValidationError, got \(error)")
+                return
+            }
+            XCTAssertEqual(validationError, expected)
+        }
+    }
+
     func testTotalsExcludePausedEntries() {
         let items = [
             subscription(amount: 1_000, renewal: date(2026, 8, 1)),
@@ -35,6 +61,15 @@ final class SubscriptionTests: XCTestCase {
         ]
         XCTAssertEqual(SubscriptionMath.monthlyEquivalentCents(items), Decimal(2_000))
         XCTAssertEqual(SubscriptionMath.annualizedCents(items), 24_000)
+    }
+
+    func testMonthlyEquivalentPreservesFractionalCentsForYearlyPlans() {
+        let items = [
+            subscription(amount: 1_000, cadence: .yearly, renewal: date(2026, 8, 1))
+        ]
+        let result = SubscriptionMath.monthlyEquivalentCents(items)
+        XCTAssertEqual(result, Decimal(1_000) / Decimal(12))
+        XCTAssertNotEqual(result, Decimal(83))
     }
 
     func testCalendarMonthStartUsesProvidedTimeZone() {
@@ -97,11 +132,47 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(result.map(\.nextRenewal), [date(2026, 7, 12), date(2026, 7, 15)])
     }
 
-    func testValidationRejectsInvalidFields() {
-        XCTAssertThrowsError(try Subscription.validate(
-            name: " ", amountCents: 0, nextRenewal: date(2026, 7, 10),
-            reminderDays: 91, billingURL: URL(string: "http://example.com"),
-            now: date(2026, 7, 11), calendar: utc
-        ))
+    func testValidationRejectsEmptyName() {
+        assertValidationError(
+            .emptyName,
+            name: " ",
+            nextRenewal: date(2026, 7, 12),
+            now: date(2026, 7, 11)
+        )
+    }
+
+    func testValidationRejectsInvalidAmount() {
+        assertValidationError(
+            .invalidAmount,
+            amountCents: 0,
+            nextRenewal: date(2026, 7, 12),
+            now: date(2026, 7, 11)
+        )
+    }
+
+    func testValidationRejectsPastRenewal() {
+        assertValidationError(
+            .invalidRenewal,
+            nextRenewal: date(2026, 7, 10),
+            now: date(2026, 7, 11)
+        )
+    }
+
+    func testValidationRejectsReminderOutsideRange() {
+        assertValidationError(
+            .invalidReminderDays,
+            reminderDays: 91,
+            nextRenewal: date(2026, 7, 12),
+            now: date(2026, 7, 11)
+        )
+    }
+
+    func testValidationRejectsNonHTTPSBillingURL() {
+        assertValidationError(
+            .invalidBillingURL,
+            nextRenewal: date(2026, 7, 12),
+            billingURL: URL(string: "http://example.com"),
+            now: date(2026, 7, 11)
+        )
     }
 }

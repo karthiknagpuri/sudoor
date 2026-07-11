@@ -36,6 +36,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         var amountCents: Int
         var cadence: BillingCadence
         var renewal: Date
+        var storedRenewalAnchor: Date?
         var category: String?
         var billingURL: URL?
         var reminderDays: Int
@@ -135,7 +136,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         case "cadence":
             value = item.cadence == .monthly ? "Monthly" : "Yearly"
         case "renewal":
-            value = dateFormatter.string(from: item.nextRenewal)
+            value = dateFormatter.string(from: normalizedRenewalDate(for: item))
         case "status":
             value = item.isActive ? "Active" : "Paused"
         default:
@@ -377,8 +378,9 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             root.bottomAnchor.constraint(equalTo: content.bottomAnchor)
         ])
 
-        func closeSheet() {
-            editorReminderField = nil
+        let closeSheet: () -> Void = { [weak self, weak parent, weak sheet] in
+            self?.editorReminderField = nil
+            guard let parent, let sheet else { return }
             parent.endSheet(sheet)
             sheet.orderOut(nil)
         }
@@ -426,7 +428,11 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
                     existing.name = name
                     existing.amountCents = amountCents
                     existing.cadence = cadenceValue
-                    existing.nextRenewal = renewalDate
+                    if self.isSameDay(renewalDate, initial.renewal) {
+                        existing.nextRenewal = initial.storedRenewalAnchor ?? existing.nextRenewal
+                    } else {
+                        existing.nextRenewal = renewalDate
+                    }
                     existing.category = category
                     existing.billingURL = billingURL
                     existing.reminderDays = reminderDays
@@ -467,11 +473,13 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
 
     private func editorValues(for existing: Subscription?) -> EditorValues {
         if let existing {
+            let normalizedRenewal = normalizedRenewalDate(for: existing)
             return EditorValues(
                 name: existing.name,
                 amountCents: existing.amountCents,
                 cadence: existing.cadence,
-                renewal: existing.nextRenewal,
+                renewal: normalizedRenewal,
+                storedRenewalAnchor: existing.nextRenewal,
                 category: existing.category,
                 billingURL: existing.billingURL,
                 reminderDays: existing.reminderDays
@@ -482,10 +490,19 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             amountCents: 999,
             cadence: .monthly,
             renewal: Date(),
+            storedRenewalAnchor: nil,
             category: nil,
             billingURL: nil,
             reminderDays: 3
         )
+    }
+
+    private func normalizedRenewalDate(for item: Subscription, now: Date = Date()) -> Date {
+        SubscriptionMath.normalized(item, after: now).nextRenewal
+    }
+
+    private func isSameDay(_ lhs: Date, _ rhs: Date, calendar: Calendar = .current) -> Bool {
+        calendar.startOfDay(for: lhs) == calendar.startOfDay(for: rhs)
     }
 
     private func normalizedOptionalText(_ text: String) -> String? {

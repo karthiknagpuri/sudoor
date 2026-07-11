@@ -38,4 +38,45 @@ final class SubscriptionStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.load())
         XCTAssertEqual(try Data(contentsOf: url), original)
     }
+
+    func testLoadIgnoresUnknownJSONFields() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let id = UUID()
+        let payload = """
+        {
+          "version": 1,
+          "unknownRootField": "ignored",
+          "subscriptions": [
+            {
+              "id": "\(id.uuidString)",
+              "name": "Claude",
+              "amountCents": 2000,
+              "cadence": "monthly",
+              "nextRenewal": "2026-07-12T00:00:00Z",
+              "category": "AI",
+              "billingURL": "https://claude.ai/settings/billing",
+              "reminderDays": 3,
+              "isActive": true,
+              "unknownItemField": "ignored"
+            }
+          ]
+        }
+        """
+        try Data(payload.utf8).write(to: url)
+
+        let loaded = try SubscriptionStore(url: url).load()
+        XCTAssertEqual(loaded.version, 1)
+        XCTAssertEqual(loaded.subscriptions.count, 1)
+
+        let item = try XCTUnwrap(loaded.subscriptions.first)
+        XCTAssertEqual(item.id, id)
+        XCTAssertEqual(item.name, "Claude")
+        XCTAssertEqual(item.amountCents, 2_000)
+        XCTAssertEqual(item.cadence, .monthly)
+        XCTAssertEqual(item.category, "AI")
+        XCTAssertEqual(item.billingURL, URL(string: "https://claude.ai/settings/billing"))
+        XCTAssertEqual(item.reminderDays, 3)
+        XCTAssertTrue(item.isActive)
+    }
 }
