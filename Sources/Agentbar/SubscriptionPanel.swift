@@ -348,6 +348,43 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         summary.stringValue = "Recurring \(usd(monthlyCents)) / month  ·  \(usd(Decimal(annualCents))) / year  ·  Claude this month \(claudeText)"
     }
 
+    private func reminderControls(days: Int) -> (field: NSTextField, row: NSStackView) {
+        let reminderField = NSTextField(string: "\(days)")
+        reminderField.alignment = .right
+        reminderField.controlSize = .small
+        reminderField.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        reminderField.delegate = self
+        editorReminderField = reminderField
+
+        let reminderStepper = NSStepper()
+        reminderStepper.minValue = 0
+        reminderStepper.maxValue = 90
+        reminderStepper.increment = 1
+        reminderStepper.integerValue = days
+        reminderStepper.target = self
+        reminderStepper.action = #selector(reminderStepperChanged(_:))
+        editorReminderStepper = reminderStepper
+
+        let reminderStack = NSStackView(views: [
+            reminderField,
+            reminderStepper,
+            NSTextField(labelWithString: "days before")
+        ])
+        reminderStack.orientation = .horizontal
+        reminderStack.spacing = 8
+        reminderStack.alignment = .firstBaseline
+        return (reminderField, reminderStack)
+    }
+
+    private func styleEditorGrid(_ grid: NSGridView) {
+        grid.rowSpacing = 8
+        grid.columnSpacing = 12
+        grid.xPlacement = .fill
+        for i in 0..<grid.numberOfRows { grid.row(at: i).yPlacement = .center }
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 1).xPlacement = .fill
+    }
+
     private func presentEditor(existing: Subscription?) {
         guard let parent = window else { return }
         let initial = editorValues(for: existing)
@@ -376,30 +413,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         let categoryField = NSTextField(string: initial.category ?? "")
         let billingField = NSTextField(string: initial.billingURL?.absoluteString ?? "")
 
-        let reminderField = NSTextField(string: "\(initial.reminderDays)")
-        reminderField.alignment = .right
-        reminderField.controlSize = .small
-        reminderField.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        reminderField.delegate = self
-        editorReminderField = reminderField
-
-        let reminderStepper = NSStepper()
-        reminderStepper.minValue = 0
-        reminderStepper.maxValue = 90
-        reminderStepper.increment = 1
-        reminderStepper.integerValue = initial.reminderDays
-        reminderStepper.target = self
-        reminderStepper.action = #selector(reminderStepperChanged(_:))
-        editorReminderStepper = reminderStepper
-
-        let reminderStack = NSStackView(views: [
-            reminderField,
-            reminderStepper,
-            NSTextField(labelWithString: "days before")
-        ])
-        reminderStack.orientation = .horizontal
-        reminderStack.spacing = 8
-        reminderStack.alignment = .firstBaseline
+        let (reminderField, reminderStack) = reminderControls(days: initial.reminderDays)
 
         let errorLabel = NSTextField(labelWithString: "")
         errorLabel.textColor = .systemRed
@@ -415,18 +429,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             [formLabel("Billing URL"), billingField],
             [formLabel("Reminder"), reminderStack]
         ])
-        grid.rowSpacing = 8
-        grid.columnSpacing = 12
-        grid.xPlacement = .fill
-        grid.row(at: 0).yPlacement = .center
-        grid.row(at: 1).yPlacement = .center
-        grid.row(at: 2).yPlacement = .center
-        grid.row(at: 3).yPlacement = .center
-        grid.row(at: 4).yPlacement = .center
-        grid.row(at: 5).yPlacement = .center
-        grid.row(at: 6).yPlacement = .center
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 1).xPlacement = .fill
+        styleEditorGrid(grid)
 
         let saveButton = ActionButton(title: "Save")
         saveButton.keyEquivalent = "\r"

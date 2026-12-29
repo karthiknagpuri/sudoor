@@ -327,7 +327,7 @@ extension MenuBarDelegate {
             (self?.workspaceRegistry() ?? []).sorted { $0.lastSeen > $1.lastSeen }.map { (name: $0.name, path: $0.path) }
         }
         studio.serversProvider = { [weak self] in
-            (self?.localServers.servers ?? []).flatMap { s in s.ports.map { (port: $0, command: s.command, pid: s.pid, cwd: s.cwd) } }
+            (self?.localServers.servers ?? []).flatMap { s in s.ports.map { StudioServer(port: $0, command: s.command, pid: s.pid, cwd: s.cwd) } }
         }
         studio.stopServer = { [weak self] pid in self?.localServers.stop(pid: pid) }
         studio.refreshServers = { [weak self] in self?.localServers.scan() }

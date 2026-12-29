@@ -109,31 +109,7 @@ extension MenuBarDelegate {
         // Session usage — context meter plus session / 5h / 7d spend, computed
         // from this session's Claude Code transcript. A placeholder row keeps
         // the section discoverable while the first computation runs.
-        if let u = cachedUsage() {
-            menu.addItem(customItem(contextMeter(pct: u.pct, ctx: u.ctx, win: u.win, runningSec: u.runningSec)))
-            let cost = disabledItem(u.costLine)
-            cost.toolTip = "Session · last 5 hours · last 7 days — as of \(ago(u.computedAt))"
-            menu.addItem(cost)
-
-            // Per-project breakdown — context %, tokens, cost, and time per project.
-            let projects = cachedProjects()
-            if !projects.isEmpty {
-                let projItem = NSMenuItem(title: "Per-Project Usage", action: nil, keyEquivalent: "")
-                let projMenu = NSMenu()
-                for p in projects {
-                    let head = clipped("\(p.name) — \(p.pct)% · \(shortTokens(p.ctx))/\(shortTokens(p.win)) tokens", limit: 56)
-                    projMenu.addItem(disabledItem(head))
-                    projMenu.addItem(disabledItem("    session \(money(p.sessCost)) · 7d \(money(p.cost7d)) · \(fmtDuration(p.runningSec))"))
-                }
-                projItem.submenu = projMenu
-                menu.addItem(projItem)
-            }
-
-            if Date().timeIntervalSince1970 - u.computedAt > 60 { computeUsage() }
-        } else {
-            menu.addItem(disabledItem("Calculating usage…"))
-            computeUsage()
-        }
+        addUsageItems()
         // One entry point: Add lives inside the Subscriptions submenu.
         menu.addItem(subscriptionMenuItem())
         menu.addItem(.separator())
@@ -158,32 +134,7 @@ extension MenuBarDelegate {
 
         // Research Papers — manage keywords; recent arXiv papers feed Claude Code's
         // spinner tips (replacing the default news headlines).
-        let researchItem = NSMenuItem(title: "Research Papers", action: nil, keyEquivalent: "")
-        let researchMenu = NSMenu()
-        let addKw = NSMenuItem(title: "Add Keyword…", action: #selector(addResearchKeyword), keyEquivalent: "")
-        addKw.target = self
-        researchMenu.addItem(addKw)
-        let kws = researchKeywords()
-        let refreshKw = NSMenuItem(title: "Refresh Now", action: #selector(refreshResearchNow), keyEquivalent: "")
-        refreshKw.target = self
-        refreshKw.isEnabled = !kws.isEmpty
-        researchMenu.addItem(refreshKw)
-        researchMenu.addItem(.separator())
-        if kws.isEmpty {
-            researchMenu.addItem(disabledItem("No keywords yet"))
-        } else {
-            researchMenu.addItem(disabledItem("Keywords (recent arXiv → tips)"))
-            // Direct "Remove 'x'" rows — no single-item submenu three levels deep.
-            for kw in kws {
-                let rm = NSMenuItem(title: clipped("Remove “\(kw)”", limit: 48),
-                                    action: #selector(removeResearchKeyword(_:)), keyEquivalent: "")
-                rm.target = self
-                rm.representedObject = kw
-                researchMenu.addItem(rm)
-            }
-        }
-        researchItem.submenu = researchMenu
-        menu.addItem(researchItem)
+        menu.addItem(researchMenuItem())
         menu.addItem(.separator())
 
         // Bookmarks — a horizontal quick-launch strip of dev-tool favicons, right
@@ -235,6 +186,63 @@ extension MenuBarDelegate {
         let quit = NSMenuItem(title: "Quit Agentbar", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
+    }
+
+    func addUsageItems() {
+        if let u = cachedUsage() {
+            menu.addItem(customItem(contextMeter(pct: u.pct, ctx: u.ctx, win: u.win, runningSec: u.runningSec)))
+            let cost = disabledItem(u.costLine)
+            cost.toolTip = "Session · last 5 hours · last 7 days — as of \(ago(u.computedAt))"
+            menu.addItem(cost)
+
+            // Per-project breakdown — context %, tokens, cost, and time per project.
+            let projects = cachedProjects()
+            if !projects.isEmpty {
+                let projItem = NSMenuItem(title: "Per-Project Usage", action: nil, keyEquivalent: "")
+                let projMenu = NSMenu()
+                for p in projects {
+                    let head = clipped("\(p.name) — \(p.pct)% · \(shortTokens(p.ctx))/\(shortTokens(p.win)) tokens", limit: 56)
+                    projMenu.addItem(disabledItem(head))
+                    projMenu.addItem(disabledItem("    session \(money(p.sessCost)) · 7d \(money(p.cost7d)) · \(fmtDuration(p.runningSec))"))
+                }
+                projItem.submenu = projMenu
+                menu.addItem(projItem)
+            }
+
+            if Date().timeIntervalSince1970 - u.computedAt > 60 { computeUsage() }
+        } else {
+            menu.addItem(disabledItem("Calculating usage…"))
+            computeUsage()
+        }
+    }
+
+    func researchMenuItem() -> NSMenuItem {
+        let researchItem = NSMenuItem(title: "Research Papers", action: nil, keyEquivalent: "")
+        let researchMenu = NSMenu()
+        let addKw = NSMenuItem(title: "Add Keyword…", action: #selector(addResearchKeyword), keyEquivalent: "")
+        addKw.target = self
+        researchMenu.addItem(addKw)
+        let kws = researchKeywords()
+        let refreshKw = NSMenuItem(title: "Refresh Now", action: #selector(refreshResearchNow), keyEquivalent: "")
+        refreshKw.target = self
+        refreshKw.isEnabled = !kws.isEmpty
+        researchMenu.addItem(refreshKw)
+        researchMenu.addItem(.separator())
+        if kws.isEmpty {
+            researchMenu.addItem(disabledItem("No keywords yet"))
+        } else {
+            researchMenu.addItem(disabledItem("Keywords (recent arXiv → tips)"))
+            // Direct "Remove 'x'" rows — no single-item submenu three levels deep.
+            for kw in kws {
+                let rm = NSMenuItem(title: clipped("Remove “\(kw)”", limit: 48),
+                                    action: #selector(removeResearchKeyword(_:)), keyEquivalent: "")
+                rm.target = self
+                rm.representedObject = kw
+                researchMenu.addItem(rm)
+            }
+        }
+        researchItem.submenu = researchMenu
+        return researchItem
     }
 
     func waterReminderMenuItem() -> NSMenuItem {

@@ -389,7 +389,13 @@ extension StudioWindowController {
         let pct = win > 0 ? min(100, ctx * 100 / win) : 0
         usageStatus.title = "Claude \(money("cost5h")) · 5h"
         usageStatus.contentTintColor = pct >= 85 ? .systemOrange : .secondaryLabelColor
-        usageStatus.toolTip = "Claude Code usage (estimated)\nLast 5h: \(money("cost5h"))\nLast 7 days: \(money("cost7d"))\nThis month: \(money("costCalendarMonth"))\nCurrent session: \(money("sessionCost")) · context \(pct)% of \(win / 1000)K"
+        usageStatus.toolTip = """
+            Claude Code usage (estimated)
+            Last 5h: \(money("cost5h"))
+            Last 7 days: \(money("cost7d"))
+            This month: \(money("costCalendarMonth"))
+            Current session: \(money("sessionCost")) · context \(pct)% of \(win / 1000)K
+            """
         usageStatus.isHidden = false
     }
 

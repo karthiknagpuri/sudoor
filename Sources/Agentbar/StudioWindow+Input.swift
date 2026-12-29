@@ -3,6 +3,63 @@ import Carbon.HIToolbox
 import SwiftTerm
 import AgentbarCore
 
+/// A key plus exactly the modifiers held with it.
+private struct KeyChord: Hashable {
+    let modifiers: UInt
+    let key: Int
+
+    init(_ flags: NSEvent.ModifierFlags, _ key: Int) {
+        modifiers = flags.intersection([.command, .shift, .option, .control]).rawValue
+        self.key = key
+    }
+}
+
+/// Terminal line editing: macOS-style keys → readline sequences.
+private let lineEditing: [KeyChord: String] = [
+    KeyChord([.command], kVK_Delete): "\u{15}",
+    KeyChord([.option], kVK_Delete): "\u{1b}\u{7f}",
+    KeyChord([.command], kVK_ForwardDelete): "\u{0b}",
+    KeyChord([.option], kVK_ForwardDelete): "\u{1b}d",
+    KeyChord([.command], kVK_LeftArrow): "\u{01}",
+    KeyChord([.command], kVK_RightArrow): "\u{05}",
+    KeyChord([.option], kVK_LeftArrow): "\u{1b}b",
+    KeyChord([.option], kVK_RightArrow): "\u{1b}f",
+]
+
+private let shortcuts: [KeyChord: (StudioWindowController) -> Void] = {
+    var map: [KeyChord: (StudioWindowController) -> Void] = [
+        KeyChord([.command], kVK_ANSI_K): { $0.showCommandBar() },
+        KeyChord([.command], kVK_ANSI_B): { $0.toggleSidebar() },
+        KeyChord([.command, .shift], kVK_ANSI_E): { $0.showFilesSidebar() },
+        KeyChord([.command, .shift], kVK_ANSI_J): { $0.showProjectsSidebar() },
+        KeyChord([.command], kVK_ANSI_P): { $0.showFileSearch() },
+        KeyChord([.command, .shift], kVK_ANSI_F): { $0.showGlobalSearch() },
+        KeyChord([.command], kVK_ANSI_W): { $0.closeFocusedTab() },
+        KeyChord([.control], kVK_Escape): { $0.closeAllTiles() },
+        KeyChord([.command], kVK_ANSI_Period): { $0.toggleFocusMode() },
+        KeyChord([.command], kVK_ANSI_Comma): { $0.showSettings() },
+        KeyChord([.command], kVK_ANSI_T): { $0.newTerminal() },
+        KeyChord([.command], kVK_ANSI_N): { $0.newFile() },
+        KeyChord([.command], kVK_ANSI_S): { $0.saveFile() },
+        KeyChord([.command], kVK_ANSI_R): { $0.webReload() },
+        KeyChord([.option, .command], kVK_ANSI_I): { $0.toggleDevTools() },
+        KeyChord([.control, .command], kVK_LeftArrow): { $0.moveFocus(dx: -1, dy: 0) },
+        KeyChord([.control, .command], kVK_RightArrow): { $0.moveFocus(dx: 1, dy: 0) },
+        KeyChord([.control, .command], kVK_UpArrow): { $0.moveFocus(dx: 0, dy: 1) },
+        KeyChord([.control, .command], kVK_DownArrow): { $0.moveFocus(dx: 0, dy: -1) },
+        KeyChord([.option, .command], kVK_LeftArrow): { $0.cycleTab(-1) },
+        KeyChord([.option, .command], kVK_RightArrow): { $0.cycleTab(1) },
+        KeyChord([.control, .shift], kVK_ANSI_N): { $0.newWorktree() },
+    ]
+    // ⌃1 to ⌃5 toggle tiles, ⌃⇧1 to ⌃⇧3 switch worktrees.
+    let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5]
+    for (i, key) in digits.enumerated() {
+        map[KeyChord([.control], key)] = { $0.toggleTile(StudioTileKind.allCases[i]) }
+        if i < 3 { map[KeyChord([.control, .shift], key)] = { $0.switchWorktree(i) } }
+    }
+    return map
+}()
+
 extension StudioWindowController {
     // MARK: Main menu
 
@@ -88,56 +145,13 @@ extension StudioWindowController {
     }
 
     func handleKey(_ e: NSEvent) -> Bool {
-        let f = e.modifierFlags.intersection([.command, .shift, .option, .control])
-        let k = Int(e.keyCode)
-        let cmd = f == .command, cmdShift = f == [.command, .shift], ctrl = f == .control
-        let ctrlShift = f == [.control, .shift], ctrlCmd = f == [.control, .command], optCmd = f == [.option, .command]
-
-        // Terminal line editing: macOS-style keys → readline sequences.
-        if let term = window?.firstResponder as? StudioTermView {
-            var seq: String?
-            switch (f, k) {
-            case (.command, kVK_Delete): seq = "\u{15}"
-            case (.option, kVK_Delete): seq = "\u{1b}\u{7f}"
-            case (.command, kVK_ForwardDelete): seq = "\u{0b}"
-            case (.option, kVK_ForwardDelete): seq = "\u{1b}d"
-            case (.command, kVK_LeftArrow): seq = "\u{01}"
-            case (.command, kVK_RightArrow): seq = "\u{05}"
-            case (.option, kVK_LeftArrow): seq = "\u{1b}b"
-            case (.option, kVK_RightArrow): seq = "\u{1b}f"
-            default: break
-            }
-            if let seq { term.send(txt: seq); return true }
+        let chord = KeyChord(e.modifierFlags, Int(e.keyCode))
+        if let term = window?.firstResponder as? StudioTermView, let seq = lineEditing[chord] {
+            term.send(txt: seq)
+            return true
         }
-
-        let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5]
-        switch true {
-        case cmd && k == kVK_ANSI_K: showCommandBar()
-        case cmd && k == kVK_ANSI_B: toggleSidebar()
-        case cmdShift && k == kVK_ANSI_E: showFilesSidebar()
-        case cmdShift && k == kVK_ANSI_J: showProjectsSidebar()
-        case cmd && k == kVK_ANSI_P: showFileSearch()
-        case cmdShift && k == kVK_ANSI_F: showGlobalSearch()
-        case cmd && k == kVK_ANSI_W: closeFocusedTab()
-        case ctrl && k == kVK_Escape: closeAllTiles()
-        case cmd && k == kVK_ANSI_Period: toggleFocusMode()
-        case cmd && k == kVK_ANSI_Comma: showSettings()
-        case cmd && k == kVK_ANSI_T: newTerminal()
-        case cmd && k == kVK_ANSI_N: newFile()
-        case cmd && k == kVK_ANSI_S: saveFile()
-        case cmd && k == kVK_ANSI_R: webReload()
-        case optCmd && k == kVK_ANSI_I: toggleDevTools()
-        case ctrlCmd && k == kVK_LeftArrow: moveFocus(dx: -1, dy: 0)
-        case ctrlCmd && k == kVK_RightArrow: moveFocus(dx: 1, dy: 0)
-        case ctrlCmd && k == kVK_UpArrow: moveFocus(dx: 0, dy: 1)
-        case ctrlCmd && k == kVK_DownArrow: moveFocus(dx: 0, dy: -1)
-        case optCmd && k == kVK_LeftArrow: cycleTab(-1)
-        case optCmd && k == kVK_RightArrow: cycleTab(1)
-        case ctrlShift && k == kVK_ANSI_N: newWorktree()
-        case ctrlShift && digits.prefix(3).contains(k): switchWorktree(digits.firstIndex(of: k)!)
-        case ctrl && digits.contains(k): toggleTile(StudioTileKind.allCases[digits.firstIndex(of: k)!])
-        default: return false
-        }
+        guard let action = shortcuts[chord] else { return false }
+        action(self)
         return true
     }
 

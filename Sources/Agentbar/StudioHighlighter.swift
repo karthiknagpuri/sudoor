@@ -10,10 +10,15 @@ enum Highlighter {
         "interface", "extends", "implements", "public", "private", "static", "final", "override", "do",
         "protocol", "extension", "init", "fn", "mut", "pub", "use", "impl", "match", "yield", "not", "and", "or",
     ]
-    static let word = try! NSRegularExpression(pattern: "\\b[A-Za-z_][A-Za-z0-9_]*\\b")
-    static let number = try! NSRegularExpression(pattern: "\\b\\d+(\\.\\d+)?\\b")
-    static let string = try! NSRegularExpression(pattern: "\"(\\\\.|[^\"\\\\\\n])*\"|'(\\\\.|[^'\\\\\\n])*'|`[^`]*`")
-    static let comment = try! NSRegularExpression(pattern: "//[^\\n]*|#(?![!{\\[])[^\\n]*|/\\*[\\s\\S]*?\\*/")
+    static let word = regex("\\b[A-Za-z_][A-Za-z0-9_]*\\b")
+    static let number = regex("\\b\\d+(\\.\\d+)?\\b")
+    static let string = regex("\"(\\\\.|[^\"\\\\\\n])*\"|'(\\\\.|[^'\\\\\\n])*'|`[^`]*`")
+    static let comment = regex("//[^\\n]*|#(?![!{\\[])[^\\n]*|/\\*[\\s\\S]*?\\*/")
+
+    /// The patterns are constants, so a bad one is a programming error.
+    private static func regex(_ pattern: String) -> NSRegularExpression {
+        do { return try NSRegularExpression(pattern: pattern) } catch { preconditionFailure("Bad pattern \(pattern): \(error)") }
+    }
 
     static func apply(_ storage: NSTextStorage, ext: String, font: NSFont) {
         let s = storage.string as NSString

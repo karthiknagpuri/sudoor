@@ -16,9 +16,9 @@ private final class FlippedView: NSView { override var isFlipped: Bool { true } 
 
 /// Small target/action shim so closures can drive AppKit controls.
 private final class ActionBox: NSObject {
-    let fn: (NSControl) -> Void
-    init(_ fn: @escaping (NSControl) -> Void) { self.fn = fn }
-    @objc func fire(_ sender: NSControl) { fn(sender) }
+    let fn: () -> Void
+    init(_ fn: @escaping () -> Void) { self.fn = fn }
+    @objc func fire(_ sender: NSControl) { fn() }
 }
 
 final class StudioSettingsController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
@@ -35,6 +35,18 @@ final class StudioSettingsController: NSObject, NSTableViewDataSource, NSTableVi
             case .network: return "globe"
             case .notifications: return "bell"
             case .shortcuts: return "keyboard"
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .about: return "Version info and updates"
+            case .general: return "Layout, fonts and tiles"
+            case .mcp: return "Let Claude Code and Codex see your Studio"
+            case .music: return "Control Spotify or Apple Music from Studio"
+            case .network: return "Control how other devices can access Studio"
+            case .notifications: return "Get notified when Claude Code needs your attention"
+            case .shortcuts: return "Keyboard shortcuts in Studio"
             }
         }
     }
@@ -174,8 +186,8 @@ final class StudioSettingsController: NSObject, NSTableViewDataSource, NSTableVi
         return l
     }
 
-    private func act(_ c: NSControl, _ fn: @escaping (NSControl) -> Void) {
-        let a = ActionBox(fn)
+    private func act<C: NSControl>(_ c: C, _ fn: @escaping (C) -> Void) {
+        let a = ActionBox { [weak c] in if let c { fn(c) } }
         actions.append(a)
         c.target = a
         c.action = #selector(ActionBox.fire(_:))
@@ -184,7 +196,7 @@ final class StudioSettingsController: NSObject, NSTableViewDataSource, NSTableVi
     private func toggle(_ on: Bool, _ fn: @escaping (Bool) -> Void) -> NSSwitch {
         let s = NSSwitch()
         s.state = on ? .on : .off
-        act(s) { fn(($0 as! NSSwitch).state == .on) }
+        act(s) { fn($0.state == .on) }
         return s
     }
 
@@ -264,204 +276,18 @@ final class StudioSettingsController: NSObject, NSTableViewDataSource, NSTableVi
         actions.removeAll()
         content.subviews.forEach { $0.removeFromSuperview() }
         guard let host else { return }
-        let cfg = host.config
-        var blocks: [NSView] = []
-        var head: (String, String) = (s.rawValue, "")
-
+        let blocks: [NSView]
         switch s {
-        case .about:
-            head.1 = "Version info and updates"
-            let info = Bundle.main.infoDictionary
-            let version = info?["CFBundleShortVersionString"] as? String ?? "dev"
-            let icon = NSImageView(image: NSApp.applicationIconImage ?? NSImage())
-            icon.translatesAutoresizingMaskIntoConstraints = false
-            icon.widthAnchor.constraint(equalToConstant: 36).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 36).isActive = true
-            let texts = NSStackView(views: [label("Agentbar v\(version)", weight: .medium),
-                                            label("Studio · editor, terminals and live preview", size: 11.5, color: .secondaryLabelColor)])
-            texts.orientation = .vertical
-            texts.alignment = .leading
-            texts.spacing = 2
-            let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-            let check = button("Check for Updates") {
-                NSWorkspace.shared.open(URL(string: "https://github.com/karthiknagpuri/sudoor/releases")!)
-            }
-            let h = NSStackView(views: [icon, texts, spacer, check])
-            h.alignment = .centerY
-            h.spacing = 12
-            h.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
-            blocks = [card([h]), label("Check for Updates opens the releases page.", size: 11.5, color: .tertiaryLabelColor)]
-
-        case .general:
-            head.1 = "Layout, fonts and tiles"
-            let layout = NSPopUpButton()
-            layout.addItems(withTitles: StudioLayout.allCases.map(\.title))
-            layout.selectItem(at: StudioLayout.allCases.firstIndex(of: cfg.layout) ?? 0)
-            act(layout) { [weak host] c in
-                let i = (c as! NSPopUpButton).indexOfSelectedItem
-                host?.updateConfig { $0.layout = StudioLayout.allCases[i] }
-            }
-            func sizeStepper(_ value: Double, _ set: @escaping (Double) -> Void) -> NSView {
-                let l = NSTextField(labelWithString: String(format: "%.1f pt", value))
-                l.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-                let st = NSStepper()
-                st.minValue = 9; st.maxValue = 24; st.increment = 0.5; st.doubleValue = value
-                act(st) { c in
-                    let v = (c as! NSStepper).doubleValue
-                    l.stringValue = String(format: "%.1f pt", v)
-                    set(v)
-                }
-                return NSStackView(views: [l, st])
-            }
-            let canvas = NSTextField(string: cfg.canvasURL)
-            canvas.translatesAutoresizingMaskIntoConstraints = false
-            canvas.widthAnchor.constraint(equalToConstant: 220).isActive = true
-            act(canvas) { [weak host] c in
-                let v = (c as! NSTextField).stringValue.trimmingCharacters(in: .whitespaces)
-                if let u = URL(string: v), u.scheme == "https" { host?.updateConfig { $0.canvasURL = v } }
-            }
-            blocks = [
-                card([
-                    row("Default layout", "New projects open with this tile layout", layout),
-                    row("Terminal font size", nil, sizeStepper(cfg.terminalFontSize) { [weak host] v in host?.updateConfig { $0.terminalFontSize = v } }),
-                    row("Editor font size", nil, sizeStepper(cfg.editorFontSize) { [weak host] v in host?.updateConfig { $0.editorFontSize = v } }),
-                    row("Show file tree", "File list beside the editor", toggle(cfg.showFileTree) { [weak host] on in host?.updateConfig { $0.showFileTree = on } }),
-                    row("Canvas URL", "Whiteboard loaded in the Canvas tile (https)", canvas),
-                ]),
-            ]
-
-        case .mcp:
-            head.1 = "Let Claude Code and Codex see your Studio"
-            let exe = Bundle.main.executablePath ?? "~/Applications/Agentbar.app/Contents/MacOS/agentbar"
-            let cmd = "claude mcp add --scope user agentbar -- \"\(exe)\" --mcp"
-            let cmdField = NSTextField(wrappingLabelWithString: cmd)
-            cmdField.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-            cmdField.isSelectable = true
-            cmdField.textColor = .secondaryLabelColor
-            let status = label("", size: 11.5, color: .secondaryLabelColor)
-            let install = button("Add to Claude Code") { [weak host] in
-                status.stringValue = "Running…"
-                host?.installMCPInClaude { ok, msg in status.stringValue = (ok ? "Added. " : "Failed: ") + msg }
-            }
-            let copy = button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(cmd, forType: .string)
-                status.stringValue = "Copied."
-            }
-            let cmdRow = NSStackView(views: [cmdField, NSView(), copy, install])
-            cmdRow.alignment = .centerY
-            cmdRow.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
-            cmdField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-            let statusRow = NSStackView(views: [status])
-            statusRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 10, right: 16)
-            let servers = StudioMCPConfig.servers(project: host.currentProjectPath)
-            let serverRows: [NSView] = servers.isEmpty
-                ? [row("No MCP servers configured", "Claude Code reads ~/.claude.json and the project's .mcp.json", nil)]
-                : servers.map { row($0.name, "\($0.kind) · \($0.scope)", nil) }
-            blocks = [
-                card([
-                    row("Share Studio context", "Agents can read open files, unsaved edits, terminal output and the preview URL (tools: studio_state, terminal_output, preview_url)",
-                        toggle(cfg.mcpEnabled) { [weak host] on in host?.updateConfig { $0.mcpEnabled = on } }),
-                    row("Agent control", "The Coordinator can start, message and stop agent panes, each in its own git worktree. Starting a Coordinator turns this on.",
-                        toggle(cfg.agentControl) { [weak host] on in host?.updateConfig { $0.agentControl = on } }),
-                    cmdRow, statusRow,
-                ]),
-                label("Configured for Claude Code", size: 12, weight: .medium, color: .tertiaryLabelColor),
-                card(serverRows),
-                label("While sharing is on, Studio keeps a snapshot in ~/.island/studio-state.json (only you can read it). Turning it off deletes the file.",
-                      size: 11.5, color: .tertiaryLabelColor),
-            ]
-
-        case .music:
-            head.1 = "Control Spotify or Apple Music from Studio"
-            blocks = [
-                card([
-                    row("Spotify", nil, toggle(cfg.musicSpotify) { [weak host] on in host?.updateConfig { $0.musicSpotify = on } }),
-                    row("Apple Music", nil, toggle(cfg.musicAppleMusic) { [weak host] on in host?.updateConfig { $0.musicAppleMusic = on } }),
-                ]),
-                label("When enabled, a music indicator appears in the header while music is playing. Click it to play, pause or skip. macOS asks for permission to control these apps on first use.",
-                      size: 11.5, color: .tertiaryLabelColor),
-            ]
-
-        case .network:
-            head.1 = "Control how other devices can access Studio"
-            var rows: [NSView] = [
-                row("Allow remote access", "A read-only page with your projects and live terminal output, for your phone or another Mac on the same Wi-Fi",
-                    toggle(cfg.remoteEnabled) { [weak self, weak host] on in
-                        host?.updateConfig { $0.remoteEnabled = on }
-                        self?.show(.network)
-                    }),
-            ]
-            if cfg.remoteEnabled {
-                let urls = host.remoteURLs()
-                for u in urls {
-                    let f = NSTextField(wrappingLabelWithString: u)
-                    f.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
-                    f.isSelectable = true
-                    let copy = button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(u, forType: .string)
-                    }
-                    let h = NSStackView(views: [f, NSView(), copy])
-                    h.alignment = .centerY
-                    h.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
-                    rows.append(h)
-                }
-                if urls.isEmpty { rows.append(row("No network connection", "Join a Wi-Fi network to get a link", nil)) }
-                rows.append(row("New link", "Invalidates the old link on every device",
-                                button("Regenerate") { [weak self, weak host] in host?.regenerateRemoteToken(); self?.show(.network) }))
-            }
-            blocks = [
-                card(rows),
-                label("Anyone on your network who has the link can read terminal output, so treat it like a password. It cannot type into terminals or change files. Traffic is plain HTTP on your local network.",
-                      size: 11.5, color: .tertiaryLabelColor),
-            ]
-
-        case .notifications:
-            head.1 = "Get notified when Claude Code needs your attention"
-            let value = NSTextField(string: String(Int(cfg.notificationDelay)))
-            value.alignment = .center
-            value.translatesAutoresizingMaskIntoConstraints = false
-            value.widthAnchor.constraint(equalToConstant: 56).isActive = true
-            let slider = NSSlider(value: cfg.notificationDelay, minValue: 0, maxValue: 60, target: nil, action: nil)
-            slider.translatesAutoresizingMaskIntoConstraints = false
-            slider.widthAnchor.constraint(equalToConstant: 300).isActive = true
-            act(slider) { [weak host] c in
-                let v = (c as! NSSlider).doubleValue.rounded()
-                value.stringValue = String(Int(v))
-                host?.updateConfig { $0.notificationDelay = v }
-            }
-            act(value) { [weak host] c in
-                let v = min(60, max(0, Double((c as! NSTextField).stringValue) ?? 10))
-                slider.doubleValue = v
-                host?.updateConfig { $0.notificationDelay = v }
-            }
-            let delayRow = NSStackView(views: [slider, value, label("sec", color: .secondaryLabelColor)])
-            delayRow.alignment = .centerY
-            delayRow.spacing = 12
-            let delayBox = NSStackView(views: [label("Notification Delay"), delayRow,
-                                               label("How long an agent must sit idle before you are notified (lets you answer locally first)",
-                                                     size: 11.5, color: .tertiaryLabelColor)])
-            delayBox.orientation = .vertical
-            delayBox.alignment = .leading
-            delayBox.spacing = 10
-            delayBox.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
-            blocks = [
-                card([row("Enable notifications", "Native macOS notifications when a Claude or Codex tab goes quiet while you are elsewhere",
-                          toggle(cfg.notificationsEnabled) { [weak host] on in host?.updateConfig { $0.notificationsEnabled = on } })]),
-                card([delayBox]),
-            ]
-
-        case .shortcuts:
-            head.1 = "Keyboard shortcuts in Studio"
-            for (name, items) in StudioShortcuts.sections {
-                blocks.append(label(name, size: 12, weight: .medium, color: .tertiaryLabelColor))
-                blocks.append(card(items.map { row($0.title, nil, keycaps($0.keys)) }))
-            }
+        case .about: blocks = aboutPage()
+        case .general: blocks = generalPage(host)
+        case .mcp: blocks = mcpPage(host)
+        case .music: blocks = musicPage(host)
+        case .network: blocks = networkPage(host)
+        case .notifications: blocks = notificationsPage(host)
+        case .shortcuts: blocks = shortcutsPage()
         }
 
-        let header = NSStackView(views: [label(head.0, size: 17, weight: .medium), label(head.1, size: 12.5, color: .secondaryLabelColor)])
+        let header = NSStackView(views: [label(s.rawValue, size: 17, weight: .medium), label(s.subtitle, size: 12.5, color: .secondaryLabelColor)])
         header.orientation = .vertical
         header.alignment = .leading
         header.spacing = 3
@@ -485,5 +311,203 @@ final class StudioSettingsController: NSObject, NSTableViewDataSource, NSTableVi
         }
         for b in blocks { if let t = b as? NSTextField { t.preferredMaxLayoutWidth = 520 } }
         scroll.contentView.scroll(to: .zero)
+    }
+
+    private func aboutPage() -> [NSView] {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "dev"
+        let icon = NSImageView(image: NSApp.applicationIconImage ?? NSImage())
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        let texts = NSStackView(views: [label("Agentbar v\(version)", weight: .medium),
+                                        label("Studio · editor, terminals and live preview", size: 11.5, color: .secondaryLabelColor)])
+        texts.orientation = .vertical
+        texts.alignment = .leading
+        texts.spacing = 2
+        let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        let check = button("Check for Updates") {
+            NSWorkspace.shared.open(URL(string: "https://github.com/karthiknagpuri/sudoor/releases")!)
+        }
+        let h = NSStackView(views: [icon, texts, spacer, check])
+        h.alignment = .centerY
+        h.spacing = 12
+        h.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+        return [card([h]), label("Check for Updates opens the releases page.", size: 11.5, color: .tertiaryLabelColor)]
+    }
+
+    private func generalPage(_ host: StudioSettingsHost) -> [NSView] {
+        let cfg = host.config
+        let layout = NSPopUpButton()
+        layout.addItems(withTitles: StudioLayout.allCases.map(\.title))
+        layout.selectItem(at: StudioLayout.allCases.firstIndex(of: cfg.layout) ?? 0)
+        act(layout) { [weak host] c in
+            let i = c.indexOfSelectedItem
+            host?.updateConfig { $0.layout = StudioLayout.allCases[i] }
+        }
+        func sizeStepper(_ value: Double, _ set: @escaping (Double) -> Void) -> NSView {
+            let l = NSTextField(labelWithString: String(format: "%.1f pt", value))
+            l.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            let st = NSStepper()
+            st.minValue = 9; st.maxValue = 24; st.increment = 0.5; st.doubleValue = value
+            act(st) { c in
+                let v = c.doubleValue
+                l.stringValue = String(format: "%.1f pt", v)
+                set(v)
+            }
+            return NSStackView(views: [l, st])
+        }
+        let canvas = NSTextField(string: cfg.canvasURL)
+        canvas.translatesAutoresizingMaskIntoConstraints = false
+        canvas.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        act(canvas) { [weak host] c in
+            let v = c.stringValue.trimmingCharacters(in: .whitespaces)
+            if let u = URL(string: v), u.scheme == "https" { host?.updateConfig { $0.canvasURL = v } }
+        }
+        return [
+            card([
+                row("Default layout", "New projects open with this tile layout", layout),
+                row("Terminal font size", nil, sizeStepper(cfg.terminalFontSize) { [weak host] v in host?.updateConfig { $0.terminalFontSize = v } }),
+                row("Editor font size", nil, sizeStepper(cfg.editorFontSize) { [weak host] v in host?.updateConfig { $0.editorFontSize = v } }),
+                row("Show file tree", "File list beside the editor", toggle(cfg.showFileTree) { [weak host] on in host?.updateConfig { $0.showFileTree = on } }),
+                row("Canvas URL", "Whiteboard loaded in the Canvas tile (https)", canvas),
+            ]),
+        ]
+    }
+
+    private func mcpPage(_ host: StudioSettingsHost) -> [NSView] {
+        let cfg = host.config
+        let exe = Bundle.main.executablePath ?? "~/Applications/Agentbar.app/Contents/MacOS/agentbar"
+        let cmd = "claude mcp add --scope user agentbar -- \"\(exe)\" --mcp"
+        let cmdField = NSTextField(wrappingLabelWithString: cmd)
+        cmdField.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        cmdField.isSelectable = true
+        cmdField.textColor = .secondaryLabelColor
+        let status = label("", size: 11.5, color: .secondaryLabelColor)
+        let install = button("Add to Claude Code") { [weak host] in
+            status.stringValue = "Running…"
+            host?.installMCPInClaude { ok, msg in status.stringValue = (ok ? "Added. " : "Failed: ") + msg }
+        }
+        let copy = button("Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(cmd, forType: .string)
+            status.stringValue = "Copied."
+        }
+        let cmdRow = NSStackView(views: [cmdField, NSView(), copy, install])
+        cmdRow.alignment = .centerY
+        cmdRow.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
+        cmdField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let statusRow = NSStackView(views: [status])
+        statusRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 10, right: 16)
+        let servers = StudioMCPConfig.servers(project: host.currentProjectPath)
+        let serverRows: [NSView] = servers.isEmpty
+            ? [row("No MCP servers configured", "Claude Code reads ~/.claude.json and the project's .mcp.json", nil)]
+            : servers.map { row($0.name, "\($0.kind) · \($0.scope)", nil) }
+        return [
+            card([
+                row("Share Studio context", "Agents can read open files, unsaved edits, terminal output and the preview URL (tools: studio_state, terminal_output, preview_url)",
+                    toggle(cfg.mcpEnabled) { [weak host] on in host?.updateConfig { $0.mcpEnabled = on } }),
+                row("Agent control", "The Coordinator can start, message and stop agent panes, each in its own git worktree. Starting a Coordinator turns this on.",
+                    toggle(cfg.agentControl) { [weak host] on in host?.updateConfig { $0.agentControl = on } }),
+                cmdRow, statusRow,
+            ]),
+            label("Configured for Claude Code", size: 12, weight: .medium, color: .tertiaryLabelColor),
+            card(serverRows),
+            label("While sharing is on, Studio keeps a snapshot in ~/.island/studio-state.json (only you can read it). Turning it off deletes the file.",
+                  size: 11.5, color: .tertiaryLabelColor),
+        ]
+    }
+
+    private func musicPage(_ host: StudioSettingsHost) -> [NSView] {
+        let cfg = host.config
+        return [
+            card([
+                row("Spotify", nil, toggle(cfg.musicSpotify) { [weak host] on in host?.updateConfig { $0.musicSpotify = on } }),
+                row("Apple Music", nil, toggle(cfg.musicAppleMusic) { [weak host] on in host?.updateConfig { $0.musicAppleMusic = on } }),
+            ]),
+            label("When enabled, a music indicator appears in the header while music is playing. Click it to play, pause or skip. macOS asks for permission to control these apps on first use.",
+                  size: 11.5, color: .tertiaryLabelColor),
+        ]
+    }
+
+    private func networkPage(_ host: StudioSettingsHost) -> [NSView] {
+        let cfg = host.config
+        var rows: [NSView] = [
+            row("Allow remote access", "A read-only page with your projects and live terminal output, for your phone or another Mac on the same Wi-Fi",
+                toggle(cfg.remoteEnabled) { [weak self, weak host] on in
+                    host?.updateConfig { $0.remoteEnabled = on }
+                    self?.show(.network)
+                }),
+        ]
+        if cfg.remoteEnabled {
+            let urls = host.remoteURLs()
+            for u in urls {
+                let f = NSTextField(wrappingLabelWithString: u)
+                f.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
+                f.isSelectable = true
+                let copy = button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(u, forType: .string)
+                }
+                let h = NSStackView(views: [f, NSView(), copy])
+                h.alignment = .centerY
+                h.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
+                rows.append(h)
+            }
+            if urls.isEmpty { rows.append(row("No network connection", "Join a Wi-Fi network to get a link", nil)) }
+            rows.append(row("New link", "Invalidates the old link on every device",
+                            button("Regenerate") { [weak self, weak host] in host?.regenerateRemoteToken(); self?.show(.network) }))
+        }
+        return [
+            card(rows),
+            label("Anyone on your network who has the link can read terminal output, so treat it like a password. It cannot type into terminals or change files. Traffic is plain HTTP on your local network.",
+                  size: 11.5, color: .tertiaryLabelColor),
+        ]
+    }
+
+    private func notificationsPage(_ host: StudioSettingsHost) -> [NSView] {
+        let cfg = host.config
+        let value = NSTextField(string: String(Int(cfg.notificationDelay)))
+        value.alignment = .center
+        value.translatesAutoresizingMaskIntoConstraints = false
+        value.widthAnchor.constraint(equalToConstant: 56).isActive = true
+        let slider = NSSlider(value: cfg.notificationDelay, minValue: 0, maxValue: 60, target: nil, action: nil)
+        slider.translatesAutoresizingMaskIntoConstraints = false
+        slider.widthAnchor.constraint(equalToConstant: 300).isActive = true
+        act(slider) { [weak host] c in
+            let v = c.doubleValue.rounded()
+            value.stringValue = String(Int(v))
+            host?.updateConfig { $0.notificationDelay = v }
+        }
+        act(value) { [weak host] c in
+            let v = min(60, max(0, Double(c.stringValue) ?? 10))
+            slider.doubleValue = v
+            host?.updateConfig { $0.notificationDelay = v }
+        }
+        let delayRow = NSStackView(views: [slider, value, label("sec", color: .secondaryLabelColor)])
+        delayRow.alignment = .centerY
+        delayRow.spacing = 12
+        let delayBox = NSStackView(views: [label("Notification Delay"), delayRow,
+                                           label("How long an agent must sit idle before you are notified (lets you answer locally first)",
+                                                 size: 11.5, color: .tertiaryLabelColor)])
+        delayBox.orientation = .vertical
+        delayBox.alignment = .leading
+        delayBox.spacing = 10
+        delayBox.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        return [
+            card([row("Enable notifications", "Native macOS notifications when a Claude or Codex tab goes quiet while you are elsewhere",
+                      toggle(cfg.notificationsEnabled) { [weak host] on in host?.updateConfig { $0.notificationsEnabled = on } })]),
+            card([delayBox]),
+        ]
+    }
+
+    private func shortcutsPage() -> [NSView] {
+        var blocks: [NSView] = []
+        for (name, items) in StudioShortcuts.sections {
+            blocks.append(label(name, size: 12, weight: .medium, color: .tertiaryLabelColor))
+            blocks.append(card(items.map { row($0.title, nil, keycaps($0.keys)) }))
+        }
+        return blocks
     }
 }

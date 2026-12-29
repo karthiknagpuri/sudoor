@@ -96,3 +96,11 @@ final class WebTab {
 
     var runningTerminals: Int { terminals.filter { $0.running }.count }
 }
+
+/// One listening port of a local dev server.
+struct StudioServer {
+    let port: Int
+    let command: String
+    let pid: pid_t
+    let cwd: String?
+}

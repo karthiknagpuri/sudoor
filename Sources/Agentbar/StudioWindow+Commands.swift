@@ -74,20 +74,19 @@ extension StudioWindowController {
         for p in (projectsProvider?() ?? []) where p.path != s.path {
             c.append(StudioCommand(title: p.name, detail: "switch project", symbol: "folder", section: "Projects") { [weak self] in self?.openProject(p.path) })
         }
-        let actions: [(String, String, String, () -> Void)] = [
-            ("New Terminal", "⌘T", "plus.rectangle", { [weak self] in self?.newTerminal() }),
-            ("Start Claude Code", "agent", "sparkle", { [weak self] in self?.runInTerminal("claude", command: "claude", agent: "claude") }),
-            ("Start Codex", "agent", "chevron.left.forwardslash.chevron.right", { [weak self] in self?.runInTerminal("codex", command: "codex", agent: "codex") }),
-            ("New File", "⌘N", "doc.badge.plus", { [weak self] in self?.newFile() }),
-            ("New Worktree", "⌃⇧N", "arrow.triangle.branch", { [weak self] in self?.newWorktree() }),
-            (focusMode ? "Exit Focus Mode" : "Focus Mode", "⌘.", "viewfinder", { [weak self] in self?.toggleFocusMode() }),
-            ("Close All Tiles", "⌃⎋", "rectangle.slash", { [weak self] in self?.closeAllTiles() }),
-            ("Global Search", "⇧⌘F", "text.magnifyingglass", { [weak self] in self?.showGlobalSearch() }),
-            ("Settings", "⌘,", "gearshape", { [weak self] in self?.showSettings() }),
-            ("Reveal Project in Finder", "", "folder", { [weak self] in self?.revealProject() }),
+        let actions = [
+            StudioCommand(title: "New Terminal", detail: "⌘T", symbol: "plus.rectangle", run: { [weak self] in self?.newTerminal() }),
+            StudioCommand(title: "Start Claude Code", detail: "agent", symbol: "sparkle", run: { [weak self] in self?.runInTerminal("claude", command: "claude", agent: "claude") }),
+            StudioCommand(title: "Start Codex", detail: "agent", symbol: "chevron.left.forwardslash.chevron.right", run: { [weak self] in self?.runInTerminal("codex", command: "codex", agent: "codex") }),
+            StudioCommand(title: "New File", detail: "⌘N", symbol: "doc.badge.plus", run: { [weak self] in self?.newFile() }),
+            StudioCommand(title: "New Worktree", detail: "⌃⇧N", symbol: "arrow.triangle.branch", run: { [weak self] in self?.newWorktree() }),
+            StudioCommand(title: focusMode ? "Exit Focus Mode" : "Focus Mode", detail: "⌘.", symbol: "viewfinder", run: { [weak self] in self?.toggleFocusMode() }),
+            StudioCommand(title: "Close All Tiles", detail: "⌃⎋", symbol: "rectangle.slash", run: { [weak self] in self?.closeAllTiles() }),
+            StudioCommand(title: "Global Search", detail: "⇧⌘F", symbol: "text.magnifyingglass", run: { [weak self] in self?.showGlobalSearch() }),
+            StudioCommand(title: "Settings", detail: "⌘,", symbol: "gearshape", run: { [weak self] in self?.showSettings() }),
+            StudioCommand(title: "Reveal Project in Finder", detail: "", symbol: "folder", run: { [weak self] in self?.revealProject() }),
         ]
-        for a in actions { c.append(StudioCommand(title: a.0, detail: a.1, symbol: a.2, section: "Actions", run: a.3)) }
-        return c
+        return c + actions
     }
 
     func terminalCommands() -> [StudioCommand] {

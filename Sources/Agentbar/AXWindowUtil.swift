@@ -49,7 +49,7 @@ enum AXWindows {
         guard AXUIElementCopyAttributeValue(el, attr as CFString, &ref) == .success,
               let v = ref, CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
         var pt = CGPoint.zero
-        return AXValueGetValue(v as! AXValue, .cgPoint, &pt) ? pt : nil
+        return AXValueGetValue(unsafeDowncast(v, to: AXValue.self), .cgPoint, &pt) ? pt : nil
     }
 
     static func size(_ el: AXUIElement, _ attr: String) -> CGSize? {
@@ -57,7 +57,7 @@ enum AXWindows {
         guard AXUIElementCopyAttributeValue(el, attr as CFString, &ref) == .success,
               let v = ref, CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
         var s = CGSize.zero
-        return AXValueGetValue(v as! AXValue, .cgSize, &s) ? s : nil
+        return AXValueGetValue(unsafeDowncast(v, to: AXValue.self), .cgSize, &s) ? s : nil
     }
 
     static func title(_ el: AXUIElement) -> String {
@@ -87,7 +87,7 @@ enum AXWindows {
         guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid),
                                             kAXFocusedWindowAttribute as CFString, &ref) == .success,
               let v = ref, CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
-        return (v as! AXUIElement)
+        return unsafeDowncast(v, to: AXUIElement.self)
     }
 
     // MARK: - Discovery
@@ -177,8 +177,8 @@ enum AXWindows {
         guard let ax = window.axWindow else { return }
         var btnRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(ax, kAXCloseButtonAttribute as CFString, &btnRef) == .success,
-              let btn = btnRef else { return }
-        AXUIElementPerformAction(btn as! AXUIElement, kAXPressAction as CFString)
+              let btn = btnRef, CFGetTypeID(btn) == AXUIElementGetTypeID() else { return }
+        AXUIElementPerformAction(unsafeDowncast(btn, to: AXUIElement.self), kAXPressAction as CFString)
     }
 
     /// Move/resize a window (CG top-left coords). Position is set again after

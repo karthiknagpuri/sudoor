@@ -30,7 +30,7 @@ final class StudioWindowController: NSObject, NSWindowDelegate, NSOutlineViewDat
 
     // Wired by main.swift
     var projectsProvider: (() -> [(name: String, path: String)])?
-    var serversProvider: (() -> [(port: Int, command: String, pid: pid_t, cwd: String?)])?
+    var serversProvider: (() -> [StudioServer])?
     var stopServer: ((pid_t) -> Void)?
     var refreshServers: (() -> Void)?
     var addProject: (() -> Void)?

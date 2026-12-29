@@ -3,9 +3,29 @@
 import AppKit
 import AgentbarCore
 
-struct Req  { let term: String; let project: String; let cwd: String; let tool: String; let detail: String; let risk: String; let time: Double }
+struct Req {
+    let term: String
+    let project: String
+    let cwd: String
+    let tool: String
+    let detail: String
+    let risk: String
+    let time: Double
+}
 
-struct Hist { let agent: String; let term: String; let project: String; let cwd: String; let tool: String; let detail: String; let outcome: String; let risk: String; let ruleId: String; let gitBase: String; let time: Double }
+struct Hist {
+    let agent: String
+    let term: String
+    let project: String
+    let cwd: String
+    let tool: String
+    let detail: String
+    let outcome: String
+    let risk: String
+    let ruleId: String
+    let gitBase: String
+    let time: Double
+}
 
 struct Workspace { let name: String; let path: String; let lastSeen: Double }
 

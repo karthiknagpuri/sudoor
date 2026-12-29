@@ -232,7 +232,13 @@ extension MenuBarDelegate {
         func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s }
         let qid = "sLVLhk0bGj3MVFEKTdax1w"   // UserByScreenName (may change over time)
         let vars = "{\"screen_name\":\"\(handle)\"}"
-        let features = "{\"hidden_profile_subscriptions_enabled\":true,\"rweb_tipjar_consumption_enabled\":true,\"responsive_web_graphql_exclude_directive_enabled\":true,\"verified_phone_label_enabled\":false,\"subscriptions_verification_info_is_identity_verified_enabled\":true,\"subscriptions_verification_info_verified_since_enabled\":true,\"highlights_tweets_tab_ui_enabled\":true,\"responsive_web_twitter_article_notes_tab_enabled\":true,\"subscriptions_feature_can_gift_premium\":true,\"creator_subscriptions_tweet_preview_api_enabled\":true,\"responsive_web_graphql_skip_user_profile_image_extensions_enabled\":false,\"responsive_web_graphql_timeline_navigation_enabled\":true}"
+        let features = """
+            {"hidden_profile_subscriptions_enabled":true,"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,\
+            "verified_phone_label_enabled":false,"subscriptions_verification_info_is_identity_verified_enabled":true,"subscriptions_verification_info_verified_sin\
+            ce_enabled":true,"highlights_tweets_tab_ui_enabled":true,"responsive_web_twitter_article_notes_tab_enabled":true,\
+            "subscriptions_feature_can_gift_premium":true,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_skip_user_profile_image_e\
+            xtensions_enabled":false,"responsive_web_graphql_timeline_navigation_enabled":true}
+            """
         guard let url = URL(string: "https://api.twitter.com/graphql/\(qid)/UserByScreenName?variables=\(enc(vars))&features=\(enc(features))")
         else { return nil }
         var greq = URLRequest(url: url)

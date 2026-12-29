@@ -7,14 +7,19 @@ import AgentbarCore
 extension MenuBarDelegate {
     // MARK: - Session usage (context / time / cost from Claude Code transcripts)
 
-    func cachedUsage() -> (pct: Int, ctx: Int, win: Int, runningSec: Double, costLine: String, computedAt: TimeInterval)? {
+    struct SessionUsage {
+        let pct: Int, ctx: Int, win: Int
+        let runningSec: Double, costLine: String, computedAt: TimeInterval
+    }
+
+    func cachedUsage() -> SessionUsage? {
         guard let data = FileManager.default.contents(atPath: usageFile),
               let r = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         func num(_ k: String) -> Double { ((r[k] as? NSNumber)?.doubleValue) ?? 0 }
         let ctx = Int(num("contextTokens")), win = max(Int(num("contextWindow")), 1)
         let pct = min(100, Int((Double(ctx) / Double(win)) * 100))
         let costLine = "Session \(money(num("sessionCost")))  ·  5h \(money(num("cost5h")))  ·  7d \(money(num("cost7d")))"
-        return (pct, ctx, win, num("runningSec"), costLine, num("computedAt"))
+        return SessionUsage(pct: pct, ctx: ctx, win: win, runningSec: num("runningSec"), costLine: costLine, computedAt: num("computedAt"))
     }
 
     func cachedCalendarMonthCost() -> Double? {
@@ -160,20 +165,22 @@ extension MenuBarDelegate {
 
     func usageCost(_ u: [String: Any], model: String?) -> Double {
         let p = pricing(model)
-        return (Double(intVal(u["input_tokens"])) * p.0
-              + Double(intVal(u["output_tokens"])) * p.1
-              + Double(intVal(u["cache_creation_input_tokens"])) * p.2
-              + Double(intVal(u["cache_read_input_tokens"])) * p.3) / 1_000_000
+        return (Double(intVal(u["input_tokens"])) * p.input
+              + Double(intVal(u["output_tokens"])) * p.output
+              + Double(intVal(u["cache_creation_input_tokens"])) * p.cacheWrite
+              + Double(intVal(u["cache_read_input_tokens"])) * p.cacheRead) / 1_000_000
     }
 
-    // USD per 1M tokens: (input, output, cache-write, cache-read). Estimates.
-    func pricing(_ model: String?) -> (Double, Double, Double, Double) {
+    /// USD per 1M tokens. Estimates.
+    struct ModelPrice { let input: Double, output: Double, cacheWrite: Double, cacheRead: Double }
+
+    func pricing(_ model: String?) -> ModelPrice {
         let m = (model ?? "").lowercased()
-        if m.contains("opus") { return (15, 75, 18.75, 1.5) }
-        if m.contains("sonnet") { return (3, 15, 3.75, 0.3) }
-        if m.contains("haiku") { return (0.8, 4, 1.0, 0.08) }
-        if m.contains("fable") { return (5, 25, 6.25, 0.5) }
-        return (15, 75, 18.75, 1.5)
+        if m.contains("opus") { return ModelPrice(input: 15, output: 75, cacheWrite: 18.75, cacheRead: 1.5) }
+        if m.contains("sonnet") { return ModelPrice(input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3) }
+        if m.contains("haiku") { return ModelPrice(input: 0.8, output: 4, cacheWrite: 1.0, cacheRead: 0.08) }
+        if m.contains("fable") { return ModelPrice(input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5) }
+        return ModelPrice(input: 15, output: 75, cacheWrite: 18.75, cacheRead: 1.5)
     }
 
     func intVal(_ any: Any?) -> Int { (any as? NSNumber)?.intValue ?? 0 }
@@ -638,23 +645,70 @@ extension MenuBarDelegate {
         let totalAdditions = files.reduce(0) { $0 + $1.additions }
         let totalDeletions = files.reduce(0) { $0 + $1.deletions }
         let navigation = files.enumerated().map { index, file in
-            "<button class=\"file-link\" data-path=\"\(htmlEscape(file.path.lowercased()))\" onclick=\"document.getElementById('file-\(index)').scrollIntoView({behavior:'smooth'})\"><span>\(htmlEscape(file.path))</span><b class=\"adds\">+\(file.additions)</b><b class=\"dels\">−\(file.deletions)</b></button>"
+            """
+                <button class="file-link" data-path="\(htmlEscape(file.path.lowercased()))" onclick="document.getElementById('file-\(index)').scrollIntoView({behavior\
+                :'smooth'})"><span>\(htmlEscape(file.path))</span><b class="adds">+\(file.additions)</b><b class="dels">−\(file.deletions)</b>\
+                </button>
+                """
         }.joined()
         let panels = files.enumerated().map { index, file in
             let hunks = file.hunks.map { hunk in
                 let body = hunk.rows.map { row in
-                    "<tr class=\"\(row.kind)\"><td class=\"ln\">\(row.oldNumber.map(String.init) ?? "")</td><td class=\"code old\">\(htmlEscape(row.oldText ?? ""))</td><td class=\"ln\">\(row.newNumber.map(String.init) ?? "")</td><td class=\"code new\">\(htmlEscape(row.newText ?? ""))</td></tr>"
+                    """
+                        <tr class="\(row.kind)"><td class="ln">\(row.oldNumber.map(String.init) ?? "")</td><td class="code old">\(htmlEscape(row.oldText ?? ""))</td>\
+                        <td class="ln">\(row.newNumber.map(String.init) ?? "")</td><td class="code new">\(htmlEscape(row.newText ?? ""))</td>\
+                        </tr>
+                        """
                 }.joined()
                 return "<tr class=\"hunk\"><td colspan=\"4\">\(htmlEscape(hunk.header))</td></tr>" + body
             }.joined()
-            return "<section class=\"file\" id=\"file-\(index)\"><header><span>⌄ &nbsp; \(htmlEscape(file.path))</span><span><b class=\"adds\">+\(file.additions)</b> <b class=\"dels\">−\(file.deletions)</b></span></header><div class=\"diff-scroll\"><table>\(hunks)</table></div></section>"
+            return """
+                <section class="file" id="file-\(index)"><header><span>⌄ &nbsp; \(htmlEscape(file.path))</span><span><b class="adds">\
+                +\(file.additions)</b> <b class="dels">−\(file.deletions)</b></span></header><div class="diff-scroll"><table>\
+                \(hunks)</table></div></section>
+                """
         }.joined()
         let empty = files.isEmpty ? "<div class=\"empty\"><h2>No changes found</h2><p>The workspace still matches its state before this request.</p></div>" : ""
 
         return """
         <!doctype html><html><head><meta charset="utf-8"><style>
-        *{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#d7dde5;font:13px -apple-system,BlinkMacSystemFont,sans-serif}body{overflow:hidden}.app{display:grid;grid-template-columns:290px 1fr;height:100%}aside{border-right:1px solid #30363d;background:#0b1016;padding:18px 14px;overflow:auto}.side-title{font-size:17px;font-weight:700;margin:2px 8px 14px}.search{width:100%;background:#111820;border:1px solid #3b4552;border-radius:8px;color:#d7dde5;padding:10px 12px;outline:none}.summary{color:#8b949e;margin:14px 8px 10px}.file-link{width:100%;display:grid;grid-template-columns:1fr auto auto;gap:7px;text-align:left;border:0;background:transparent;color:#c9d1d9;padding:9px 8px;border-radius:7px;cursor:pointer}.file-link:hover{background:#161f29}.file-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}main{overflow:auto;padding:0 24px 40px}.top{position:sticky;top:0;z-index:3;background:rgba(13,17,23,.94);backdrop-filter:blur(14px);padding:20px 0 16px;border-bottom:1px solid #21262d}.top h1{font-size:20px;margin:0 0 6px}.top p{color:#8b949e;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.file{margin-top:22px;border:1px solid #30363d;border-radius:10px;overflow:hidden;background:#0d1117}.file>header{display:flex;justify-content:space-between;padding:13px 16px;background:#111820;border-bottom:1px solid #30363d;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}.adds{color:#3fb950}.dels{color:#f85149}.diff-scroll{overflow:auto}table{width:100%;min-width:980px;border-collapse:collapse;table-layout:fixed;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}td{vertical-align:top}.ln{width:48px;padding:0 9px;text-align:right;color:#6e7681;background:#0b1016;border-right:1px solid #21262d;user-select:none}.code{width:calc(50% - 48px);padding:0 12px;white-space:pre;border-right:1px solid #30363d}.changed .old,.removed .old{background:#3f1d24}.changed .new,.added .new{background:#173b24}.removed .new,.added .old{background:#090d12}.hunk td{padding:5px 12px;background:#14213a;color:#8ab4f8;border-top:1px solid #23385f;border-bottom:1px solid #23385f}.empty{text-align:center;color:#8b949e;padding:120px 20px}.empty h2{color:#d7dde5}::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#30363d;border-radius:8px}
-        </style></head><body><div class="app"><aside><div class="side-title">Changes</div><input class="search" placeholder="Search changed files" oninput="var q=this.value.toLowerCase();document.querySelectorAll('.file-link').forEach(function(x){x.style.display=x.dataset.path.includes(q)?'grid':'none'})"><div class="summary">\(files.count) files &nbsp; <b class="adds">+\(totalAdditions)</b> &nbsp; <b class="dels">−\(totalDeletions)</b></div>\(navigation)</aside><main><div class="top"><h1>\(htmlEscape(project))</h1><p>Request: \(htmlEscape(request))</p></div>\(empty)\(panels)</main></div></body></html>
+        *{box-sizing:border-box}
+        html,body{margin:0;height:100%;background:#0d1117;color:#d7dde5;font:13px -apple-system,BlinkMacSystemFont,sans-serif}
+        body{overflow:hidden}
+        .app{display:grid;grid-template-columns:290px 1fr;height:100%}
+        aside{border-right:1px solid #30363d;background:#0b1016;padding:18px 14px;overflow:auto}
+        .side-title{font-size:17px;font-weight:700;margin:2px 8px 14px}
+        .search{width:100%;background:#111820;border:1px solid #3b4552;border-radius:8px;color:#d7dde5;padding:10px 12px;outline:none}
+        .summary{color:#8b949e;margin:14px 8px 10px}
+        .file-link{width:100%;display:grid;grid-template-columns:1fr auto auto;gap:7px;text-align:left;border:0;background:transparent;color:#c9d1d9;padding:9px 8px;border-radius:7px;cursor:pointer}
+        .file-link:hover{background:#161f29}
+        .file-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        main{overflow:auto;padding:0 24px 40px}
+        .top{position:sticky;top:0;z-index:3;background:rgba(13,17,23,.94);backdrop-filter:blur(14px);padding:20px 0 16px;border-bottom:1px solid #21262d}
+        .top h1{font-size:20px;margin:0 0 6px}
+        .top p{color:#8b949e;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .file{margin-top:22px;border:1px solid #30363d;border-radius:10px;overflow:hidden;background:#0d1117}
+        .file>header{display:flex;justify-content:space-between;padding:13px 16px;background:#111820;border-bottom:1px solid #30363d;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+        .adds{color:#3fb950}
+        .dels{color:#f85149}
+        .diff-scroll{overflow:auto}
+        table{width:100%;min-width:980px;border-collapse:collapse;table-layout:fixed;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
+        td{vertical-align:top}
+        .ln{width:48px;padding:0 9px;text-align:right;color:#6e7681;background:#0b1016;border-right:1px solid #21262d;user-select:none}
+        .code{width:calc(50% - 48px);padding:0 12px;white-space:pre;border-right:1px solid #30363d}
+        .changed .old,.removed .old{background:#3f1d24}
+        .changed .new,.added .new{background:#173b24}
+        .removed .new,.added .old{background:#090d12}
+        .hunk td{padding:5px 12px;background:#14213a;color:#8ab4f8;border-top:1px solid #23385f;border-bottom:1px solid #23385f}
+        .empty{text-align:center;color:#8b949e;padding:120px 20px}
+        .empty h2{color:#d7dde5}
+        ::-webkit-scrollbar{width:10px;height:10px}
+        ::-webkit-scrollbar-thumb{background:#30363d;border-radius:8px}
+        </style></head><body><div class="app"><aside><div class="side-title">Changes</div><input class="search" placeholder="Search \
+        changed files" oninput="var q=this.value.toLowerCase();document.querySelectorAll('.file-link').forEach(function(x){x.style.display=x.dataset.path.incl\
+        udes(q)?'grid':'none'})"><div class="summary">\(files.count) files &nbsp; <b class="adds">+\(totalAdditions)</b>\
+         &nbsp; <b class="dels">−\(totalDeletions)</b></div>\(navigation)</aside><main><div class="top"><h1>\(htmlEscape(project))</h1>\
+        <p>Request: \(htmlEscape(request))</p></div>\(empty)\(panels)</main></div></body></html>
         """
     }
 

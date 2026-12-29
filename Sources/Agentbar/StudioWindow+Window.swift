@@ -471,7 +471,7 @@ extension StudioWindowController {
             tile.setTabs([StudioTabSpec(title: "Notes", symbol: kind.symbol, closable: false)], active: 0)
             let scroll = NSTextView.scrollableTextView()
             scroll.drawsBackground = false
-            notesView = (scroll.documentView as! NSTextView)
+            notesView = scroll.documentView as? NSTextView
             notesView.drawsBackground = false
             notesView.font = .systemFont(ofSize: 13.5)
             notesView.textColor = NSColor(white: 0.88, alpha: 1)
@@ -502,7 +502,7 @@ extension StudioWindowController {
     func buildEditor(in tile: StudioTileView) {
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
-        textView = (scroll.documentView as! NSTextView)
+        textView = scroll.documentView as? NSTextView
         textView.drawsBackground = false
         textView.font = NSFont.monospacedSystemFont(ofSize: cfg.editorFontSize, weight: .regular)
         textView.isRichText = false
