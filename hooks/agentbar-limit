@@ -1,0 +1,23 @@
+#!/usr/bin/python3
+"""Optional UserPromptSubmit guard. Never store or echo the prompt."""
+import datetime
+import json
+from pathlib import Path
+import sys
+import time
+
+root = Path.home() / ".island"
+try:
+    config = json.loads((root / "config.json").read_bytes())
+    if config.get("guardPrompts") is not True:
+        sys.exit(0)
+    path = root / "monitor/status.json"
+    data = json.loads(path.read_bytes())
+    if data["day"] != datetime.date.today().isoformat() or time.time()-path.stat().st_mtime > 90:
+        sys.exit(0)
+    dollars, tokens = config.get("dailyUSD", 0), config.get("dailyTokens", 0)
+    cost = sum(n * config.get("rate"+k, 0) / 1000000 for k, n in data["counts"].items())
+    if 0 < dollars <= cost or 0 < tokens <= data["tokens"]:
+        print(json.dumps({"decision":"block", "reason":"Agentbar daily limit reached. Adjust Daily Limits in the menu bar or wait until local midnight."}))
+except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    pass

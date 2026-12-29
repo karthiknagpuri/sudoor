@@ -1,5 +1,5 @@
 import XCTest
-import SudoorCore
+import AgentbarCore
 
 final class SubscriptionStoreTests: XCTestCase {
     private func temporaryURL() -> URL {

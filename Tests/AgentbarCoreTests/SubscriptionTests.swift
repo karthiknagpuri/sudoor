@@ -1,5 +1,5 @@
 import XCTest
-import SudoorCore
+import AgentbarCore
 
 final class SubscriptionTests: XCTestCase {
     private var utc: Calendar {
@@ -200,8 +200,8 @@ final class SubscriptionTests: XCTestCase {
     func testValidationRejectsReminderOutsideRange() {
         assertValidationError(
             .invalidReminderDays,
-            reminderDays: 91,
             nextRenewal: date(2026, 7, 12),
+            reminderDays: 91,
             now: date(2026, 7, 11)
         )
     }
@@ -213,5 +213,26 @@ final class SubscriptionTests: XCTestCase {
             billingURL: URL(string: "http://example.com"),
             now: date(2026, 7, 11)
         )
+    }
+
+    func testParseCentsAcceptsCommonFormats() {
+        XCTAssertEqual(SubscriptionMath.parseCents("9.99"), 999)
+        XCTAssertEqual(SubscriptionMath.parseCents("9,99"), 999)
+        XCTAssertEqual(SubscriptionMath.parseCents("$20"), 2000)
+        XCTAssertEqual(SubscriptionMath.parseCents(" 9.5 "), 950)
+        XCTAssertEqual(SubscriptionMath.parseCents("1,299.00"), 129_900)
+        XCTAssertEqual(SubscriptionMath.parseCents("1.299,00"), 129_900)
+        XCTAssertEqual(SubscriptionMath.parseCents("1,299"), 129_900)
+    }
+
+    func testParseCentsRejectsAmbiguousOrOutOfRange() {
+        XCTAssertNil(SubscriptionMath.parseCents(""))
+        XCTAssertNil(SubscriptionMath.parseCents("0"))
+        XCTAssertNil(SubscriptionMath.parseCents("-5"))
+        XCTAssertNil(SubscriptionMath.parseCents("9.999"))
+        XCTAssertNil(SubscriptionMath.parseCents("abc"))
+        XCTAssertNil(SubscriptionMath.parseCents("1e30"))
+        XCTAssertNil(SubscriptionMath.parseCents("1000000000000"))
+        XCTAssertNil(SubscriptionMath.parseCents("1,000,000.01"))
     }
 }

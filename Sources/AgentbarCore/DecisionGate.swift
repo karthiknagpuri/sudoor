@@ -19,10 +19,11 @@ public final class DecisionGate: @unchecked Sendable {
     }
 }
 
-/// Clamp island timeout to a sensible positive range.
+/// Clamp island timeout to a sensible positive range. The 5s floor keeps a
+/// misconfigured timeout from flashing a permission prompt subliminally.
 public func clampTimeout(_ raw: Double) -> Double {
     guard raw.isFinite, raw > 0 else { return 30 }
-    return min(max(raw, 1), 300)
+    return min(max(raw, 5), 300)
 }
 
 /// Safe token for Makefile targets / package.json script names (no shell metacharacters).

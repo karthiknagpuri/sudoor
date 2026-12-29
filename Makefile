@@ -6,13 +6,13 @@ help: ## Show this help
 build: ## Compile both targets (release)
 	swift build -c release
 
-app: ## Assemble ~/Applications/sudoor.app
+app: ## Assemble ~/Applications/Agentbar.app
 	./Scripts/build.sh
 
 install: ## Build + install app and hook
 	./Scripts/install.sh
 
-release: ## Universal + Developer ID + notarized build → dist/sudoor.zip
+release: ## Universal + Developer ID + notarized build → dist/Agentbar.zip
 	./Scripts/release.sh
 
 lint: ## Run SwiftLint (no-op if not installed)
@@ -22,6 +22,7 @@ test: ## Run hook contract tests + Swift unit tests
 	@bash Tests/hook-contract.sh
 	@bash Tests/codex-hook-contract.sh
 	@bash Tests/audit-export.sh
+	@/usr/bin/python3 Tests/agent-monitor.py
 	@swift test
 
 check: lint test ## Lint + test

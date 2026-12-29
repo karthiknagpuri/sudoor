@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Regenerate all Sudoor brand assets from the master dino+wordmark lockup."""
+"""Regenerate all Agentbar brand assets from the master dino+wordmark lockup."""
 import os, subprocess, tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Master lockup (dino + "Sudoor" wordmark, transparent bg). Override with MASTER=...
+# Master lockup (dino + "Agentbar" wordmark, transparent bg). Override with MASTER=...
 SRC = os.environ.get("MASTER", os.path.join(REPO, "assets/logo-master.png"))
 
 master = Image.open(SRC).convert("RGBA")

@@ -68,6 +68,40 @@ public struct Subscription: Codable, Equatable, Identifiable, Sendable {
 }
 
 public enum SubscriptionMath {
+    /// Largest accepted price: $1,000,000.00.
+    public static let maxAmountCents = 100_000_000
+
+    /// Parses a typed price into cents. Accepts an optional leading `$`,
+    /// a `.` or `,` decimal mark with up to two digits ("9.99", "9,99"), and
+    /// grouped thousands in either style ("1,299.00", "1.299,00"). Anything
+    /// else, including amounts over `maxAmountCents`, is rejected rather than
+    /// silently truncated (a POSIX Decimal parse turned "9,99" into 9).
+    public static func parseCents(_ text: String) -> Int? {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("$") { t = String(t.dropFirst()).trimmingCharacters(in: .whitespaces) }
+        let patterns: [(String, Character?, Character?)] = [
+            (#"^\d+([.]\d{1,2})?$"#, nil, "."),
+            (#"^\d+(,\d{1,2})?$"#, nil, ","),
+            (#"^\d{1,3}(,\d{3})+([.]\d{1,2})?$"#, ",", "."),
+            (#"^\d{1,3}([.]\d{3})+,\d{1,2}$"#, ".", ","),   // bare "9.999" is ambiguous: rejected
+        ]
+        for (pattern, group, decimal) in patterns where t.range(of: pattern, options: .regularExpression) != nil {
+            var digits = t
+            if let group { digits.removeAll { $0 == group } }
+            let parts = digits.split(separator: decimal ?? ".", omittingEmptySubsequences: false)
+            guard let whole = parts.first, whole.count <= 9, let dollars = Int(whole) else { return nil }
+            var cents = 0
+            if parts.count == 2 {
+                let frac = parts[1].count == 1 ? parts[1] + "0" : parts[1]
+                guard let c = Int(frac) else { return nil }
+                cents = c
+            }
+            let total = dollars * 100 + cents
+            return (1...maxAmountCents).contains(total) ? total : nil
+        }
+        return nil
+    }
+
     public static func normalized(
         _ item: Subscription, after now: Date = Date(),
         calendar: Calendar = .current

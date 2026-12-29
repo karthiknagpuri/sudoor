@@ -1,7 +1,7 @@
 import AppKit
-import SudoorCore
+import AgentbarCore
 
-final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     var load: (() throws -> [Subscription])?
     var save: (([Subscription]) throws -> Void)?
     var openBillingURL: ((URL) -> Void)?
@@ -9,10 +9,17 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
     private var window: NSWindow?
     private let table = NSTableView()
     private let summary = NSTextField(labelWithString: "")
+    private let reminderWarning = NSTextField(labelWithString: "Reminders off — notifications denied in System Settings")
+    private let emptyState = NSTextField(labelWithString: "No subscriptions yet — click Add to track your first renewal")
+    private lazy var editButton = NSButton(title: "Edit", target: self, action: #selector(editTapped))
+    private lazy var pauseButton = NSButton(title: "Pause", target: self, action: #selector(pauseTapped))
+    private lazy var deleteButton = NSButton(title: "Delete", target: self, action: #selector(deleteTapped))
+    private lazy var billingButton = NSButton(title: "Open Billing Page", target: self, action: #selector(billingTapped))
     private var items: [Subscription] = []
     private var claudeMonthUSD: Double?
     private var loadFailed = false
     private weak var editorReminderField: NSTextField?
+    private weak var editorReminderStepper: NSStepper?
 
     private lazy var currencyFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
@@ -50,6 +57,11 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func showAddEditor(claudeMonthUSD: Double?) {
+        show(claudeMonthUSD: claudeMonthUSD)
+        beginAdding()
+    }
+
     private func ensureWindow() -> NSWindow {
         if let window { return window }
         let window = NSWindow(
@@ -57,7 +69,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered, defer: false
         )
-        window.title = "sudoor · subscriptions"
+        window.title = "Agentbar · subscriptions"
         window.isReleasedWhenClosed = false
         window.center()
 
@@ -71,32 +83,47 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title
             column.width = width
+            column.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
             table.addTableColumn(column)
         }
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.headerView = NSTableHeaderView()
         table.delegate = self
         table.dataSource = self
         table.allowsMultipleSelection = false
         table.usesAlternatingRowBackgroundColors = true
+        table.target = self
+        table.doubleAction = #selector(editTapped)
 
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
 
-        let add = NSButton(title: "Add", target: self, action: #selector(addTapped))
-        let edit = NSButton(title: "Edit", target: self, action: #selector(editTapped))
-        let pause = NSButton(title: "Pause / Resume", target: self, action: #selector(pauseTapped))
-        let delete = NSButton(title: "Delete", target: self, action: #selector(deleteTapped))
-        let billing = NSButton(title: "Open Billing Page", target: self, action: #selector(billingTapped))
+        emptyState.font = .systemFont(ofSize: 12)
+        emptyState.textColor = .secondaryLabelColor
+        emptyState.alignment = .center
+        emptyState.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(emptyState)
 
-        let buttons = NSStackView(views: [add, edit, pause, delete, billing])
+        let add = NSButton(title: "Add", target: self, action: #selector(addTapped))
+
+        let buttons = NSStackView(views: [add, editButton, pauseButton, deleteButton, billingButton])
         buttons.orientation = .horizontal
         buttons.spacing = 8
 
         summary.font = .systemFont(ofSize: 12, weight: .medium)
         summary.lineBreakMode = .byTruncatingTail
 
-        let root = NSStackView(views: [summary, scroll, buttons])
+        reminderWarning.font = .systemFont(ofSize: 11)
+        reminderWarning.textColor = .systemOrange
+        reminderWarning.lineBreakMode = .byTruncatingTail
+        reminderWarning.isHidden = true
+
+        let summaryRow = NSStackView(views: [summary, reminderWarning])
+        summaryRow.orientation = .horizontal
+        summaryRow.spacing = 12
+
+        let root = NSStackView(views: [summaryRow, scroll, buttons])
         root.orientation = .vertical
         root.spacing = 12
         root.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
@@ -111,9 +138,12 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             root.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             root.topAnchor.constraint(equalTo: content.topAnchor),
             root.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 300)
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 300),
+            emptyState.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            emptyState.centerYAnchor.constraint(equalTo: scroll.centerYAnchor)
         ])
 
+        updateRowActions()
         self.window = window
         return window
     }
@@ -166,6 +196,10 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
     }
 
     @objc private func addTapped() {
+        beginAdding()
+    }
+
+    private func beginAdding() {
         guard ensureMutationAllowed() else { return }
         presentEditor(existing: nil)
     }
@@ -183,16 +217,21 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
     }
 
     @objc private func deleteTapped() {
-        guard ensureMutationAllowed(), let index = selectedIndex else { return }
+        guard ensureMutationAllowed(), let index = selectedIndex, let window else { return }
+        let target = items[index]
         let alert = NSAlert()
-        alert.messageText = "Delete \(items[index].name)?"
+        alert.messageText = "Delete \(target.name)?"
         alert.informativeText = "This cannot be undone."
-        alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        var next = items
-        next.remove(at: index)
-        _ = persistAndReload(next)
+        let confirmButton = alert.addButton(withTitle: "Delete")
+        confirmButton.hasDestructiveAction = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            guard let idx = self.items.firstIndex(where: { $0.id == target.id }) else { return }
+            var next = self.items
+            next.remove(at: idx)
+            _ = self.persistAndReload(next)
+        }
     }
 
     @objc private func billingTapped() {
@@ -208,6 +247,32 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         editorReminderField?.stringValue = "\(sender.integerValue)"
     }
 
+    func controlTextDidChange(_ obj: Notification) {
+        guard let field = obj.object as? NSTextField, field === editorReminderField else { return }
+        let trimmed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value = Int(trimmed) {
+            editorReminderStepper?.integerValue = value
+        }
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        updateRowActions()
+    }
+
+    private func updateRowActions() {
+        let index = selectedIndex
+        let hasSelection = index != nil
+        editButton.isEnabled = hasSelection
+        pauseButton.isEnabled = hasSelection
+        deleteButton.isEnabled = hasSelection
+        billingButton.isEnabled = hasSelection
+        if let index {
+            pauseButton.title = items[index].isActive ? "Pause" : "Resume"
+        } else {
+            pauseButton.title = "Pause"
+        }
+    }
+
     private var selectedIndex: Int? {
         let row = table.selectedRow
         guard row >= 0, items.indices.contains(row) else { return nil }
@@ -220,10 +285,12 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             items = loaded
             loadFailed = false
             table.reloadData()
+            updateRowActions()
             updateSummary()
         } catch {
             loadFailed = true
             table.reloadData()
+            updateRowActions()
             updateSummary()
             showAlert(
                 message: malformedRegistryMessage(for: error),
@@ -255,11 +322,13 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             if let previousSelection, items.indices.contains(previousSelection) {
                 table.selectRowIndexes(IndexSet(integer: previousSelection), byExtendingSelection: false)
             }
+            updateRowActions()
             updateSummary()
             return true
         } catch {
             items = previous
             table.reloadData()
+            updateRowActions()
             updateSummary()
             showAlert(message: "Failed to Save Subscriptions", informative: error.localizedDescription)
             return false
@@ -267,6 +336,8 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
     }
 
     private func updateSummary() {
+        emptyState.isHidden = !items.isEmpty || loadFailed
+        reminderWarning.isHidden = !SubscriptionNotifier.notificationsDenied
         if loadFailed {
             summary.stringValue = "Recurring —  ·  —  ·  Claude this month —  (load failed)"
             return
@@ -282,7 +353,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         let initial = editorValues(for: existing)
         let sheet = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 360),
-            styleMask: [.titled, .closable],
+            styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
@@ -298,6 +369,9 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         renewalPicker.datePickerElements = .yearMonthDay
         renewalPicker.datePickerStyle = .textFieldAndStepper
         renewalPicker.dateValue = initial.renewal
+        if existing == nil {
+            renewalPicker.minDate = Calendar.current.startOfDay(for: Date())
+        }
 
         let categoryField = NSTextField(string: initial.category ?? "")
         let billingField = NSTextField(string: initial.billingURL?.absoluteString ?? "")
@@ -306,6 +380,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         reminderField.alignment = .right
         reminderField.controlSize = .small
         reminderField.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        reminderField.delegate = self
         editorReminderField = reminderField
 
         let reminderStepper = NSStepper()
@@ -315,6 +390,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         reminderStepper.integerValue = initial.reminderDays
         reminderStepper.target = self
         reminderStepper.action = #selector(reminderStepperChanged(_:))
+        editorReminderStepper = reminderStepper
 
         let reminderStack = NSStackView(views: [
             reminderField,
@@ -380,6 +456,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
 
         let closeSheet: () -> Void = { [weak self, weak parent, weak sheet] in
             self?.editorReminderField = nil
+            self?.editorReminderStepper = nil
             guard let parent, let sheet else { return }
             parent.endSheet(sheet)
             sheet.orderOut(nil)
@@ -391,7 +468,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             errorLabel.stringValue = ""
             let name = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let amountCents = self.cents(from: priceField.stringValue) else {
-                errorLabel.stringValue = "Price must be a positive number with up to two decimal places."
+                errorLabel.stringValue = "Price must be a positive amount up to $1,000,000 with at most two decimal places."
                 return
             }
             let cadenceValue: BillingCadence = cadence.selectedSegment == 0 ? .monthly : .yearly
@@ -402,10 +479,12 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
             let billingURL: URL?
             if billingURLText.isEmpty {
                 billingURL = nil
-            } else if let parsed = URL(string: billingURLText), parsed.scheme != nil {
+            } else if let parsed = URL(string: billingURLText),
+                      let scheme = parsed.scheme?.lowercased(),
+                      scheme == "https" {
                 billingURL = parsed
             } else {
-                errorLabel.stringValue = "Billing URL must be a valid HTTPS URL."
+                errorLabel.stringValue = "Billing URL must start with https://."
                 return
             }
 
@@ -469,6 +548,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
         }
 
         parent.beginSheet(sheet)
+        sheet.makeFirstResponder(nameField)
     }
 
     private func editorValues(for existing: Subscription?) -> EditorValues {
@@ -507,13 +587,7 @@ final class SubscriptionPanelController: NSObject, NSTableViewDataSource, NSTabl
     }
 
     private func cents(from text: String) -> Int? {
-        guard let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")),
-              value > 0 else { return nil }
-        var source = value * 100
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &source, 0, .plain)
-        guard rounded == source else { return nil }
-        return NSDecimalNumber(decimal: rounded).intValue
+        SubscriptionMath.parseCents(text)
     }
 
     private func usd(_ cents: Decimal) -> String {

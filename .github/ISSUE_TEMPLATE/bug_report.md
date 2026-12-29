@@ -18,7 +18,7 @@ What you expected instead.
 - macOS version:
 - Mac (Apple silicon / Intel):
 - Terminal (Terminal / iTerm / Cursor / VS Code):
-- sudoor version (or commit):
+- Agentbar version (or commit):
 
 **Evidence**
 Anything from `~/.island/invocations.log`, console output, or a screenshot of the island.
