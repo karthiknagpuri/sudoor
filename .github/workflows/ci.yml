@@ -5,25 +5,25 @@ on:
     branches: [main]
   pull_request:
 
+# Separate jobs, so a style error can never hide a failing test.
 jobs:
-  build-test:
-    runs-on: macos-14
+  test:
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-
-      - name: Swift version
-        run: swift --version
-
+      - run: swift --version
       - name: Build (release)
         run: swift build -c release
-
-      - name: SwiftLint
-        run: |
-          brew install swiftlint
-          swiftlint --quiet
-
-      - name: Hook contract test
+      - name: Hook contract and unit tests
         run: make test
-
       - name: Assemble app bundle
         run: ./Scripts/build.sh
+
+  lint:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: SwiftLint
+        run: |
+          command -v swiftlint || brew install swiftlint
+          swiftlint --quiet
