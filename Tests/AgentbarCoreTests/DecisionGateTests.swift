@@ -1,5 +1,5 @@
 import XCTest
-import SudoorCore
+import AgentbarCore
 
 final class DecisionGateTests: XCTestCase {
     func testRunOnceExecutesOnce() {
@@ -14,6 +14,7 @@ final class DecisionGateTests: XCTestCase {
         XCTAssertEqual(clampTimeout(0), 30)
         XCTAssertEqual(clampTimeout(-5), 30)
         XCTAssertEqual(clampTimeout(.nan), 30)
+        XCTAssertEqual(clampTimeout(1), 5)      // floor: no subliminal prompts
         XCTAssertEqual(clampTimeout(15), 15)
         XCTAssertEqual(clampTimeout(999), 300)
     }

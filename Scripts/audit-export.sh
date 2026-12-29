@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Export sudoor approval history as jsonl or csv.
+# Export Agentbar approval history as jsonl or csv.
 set -euo pipefail
 
 STATE_DIR="${SUDOOR_STATE_DIR:-$HOME/.island}"

@@ -2,11 +2,11 @@
   "version": 1,
   "rules": [
     {
-      "id": "deny-recursive-root-delete",
+      "id": "deny-critical",
       "effect": "deny",
       "match": {
         "tool": "Bash",
-        "commandRegex": "(^|[;&|]\\s*)rm\\s+(-[A-Za-z]*r[A-Za-z]*f|-rf|-fr)\\s+(/|~|\\$HOME)(\\s|$)"
+        "minRisk": "critical"
       }
     },
     {
@@ -14,7 +14,7 @@
       "effect": "allow",
       "match": {
         "tool": "Bash",
-        "commandRegex": "^git\\s+(status|diff|log|show|branch)(\\s|$)"
+        "commandRegex": "^git\\s+(status|diff|show|log(?!.*--output))(\\s|$)"
       }
     },
     {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a universal, Developer ID-signed, notarized, stapled sudoor.app + zip.
+# Build a universal, Developer ID-signed, notarized, stapled Agentbar.app + zip.
 #
 # Prerequisites (one-time):
 #   1. A "Developer ID Application" certificate in your keychain.
@@ -13,8 +13,8 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$REPO/dist"
-APP="$DIST/sudoor.app"
-ZIP="$DIST/sudoor.zip"
+APP="$DIST/Agentbar.app"
+ZIP="$DIST/Agentbar.zip"
 PROFILE="${SUDOOR_NOTARY_PROFILE:-sudoor}"
 
 DEVID="$(security find-identity -v -p codesigning | awk -F\" '/Developer ID Application/{print $2; exit}')"

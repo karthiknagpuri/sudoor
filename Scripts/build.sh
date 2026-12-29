@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build sudoor.app (menu bar agent + island-prompt helper) into ~/Applications.
+# Build Agentbar.app (menu bar agent + island-prompt helper) into ~/Applications.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-APP="${SUDOOR_APP_OUT:-$HOME/Applications/sudoor.app}"
+APP="${SUDOOR_APP_OUT:-$HOME/Applications/Agentbar.app}"
 ARCHS=""; [ "${SUDOOR_UNIVERSAL:-0}" = "1" ] && ARCHS="--arch arm64 --arch x86_64"
 
 echo "==> swift build -c release ${ARCHS}"
@@ -12,8 +12,9 @@ BIN="$(cd "$REPO" && swift build -c release $ARCHS --show-bin-path)"
 
 echo "==> assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/SudoorBar"    "$APP/Contents/MacOS/sudoor"
+cp "$BIN/Agentbar"    "$APP/Contents/MacOS/agentbar"
 cp "$BIN/IslandPrompt" "$APP/Contents/MacOS/island-prompt"
+cp "$REPO/Scripts/agent-monitor.py" "$APP/Contents/Resources/agent-monitor.py"
 cp "$REPO/assets/menubar.png" "$APP/Contents/Resources/menubar.png"
 cp "$REPO/assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
@@ -23,9 +24,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>        <string>com.sudoor.app</string>
-    <key>CFBundleName</key>              <string>sudoor</string>
-    <key>CFBundleDisplayName</key>       <string>sudoor</string>
-    <key>CFBundleExecutable</key>        <string>sudoor</string>
+    <key>CFBundleName</key>              <string>Agentbar</string>
+    <key>CFBundleDisplayName</key>       <string>Agentbar</string>
+    <key>CFBundleExecutable</key>        <string>agentbar</string>
     <key>CFBundleIconFile</key>          <string>AppIcon</string>
     <key>CFBundlePackageType</key>       <string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
@@ -33,7 +34,19 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>LSMinimumSystemVersion</key>    <string>13.0</string>
     <key>LSUIElement</key>               <true/>
     <key>NSPrincipalClass</key>          <string>NSApplication</string>
-    <key>NSHumanReadableCopyright</key>  <string>sudoor — Stop babysitting the terminal.</string>
+    <key>NSHumanReadableCopyright</key>  <string>Agentbar — Stop babysitting the terminal.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Agentbar Studio shows and controls what is playing in Spotify or Music when you turn that on in Studio settings.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Agentbar looks for Tinytosh smart displays on your local network to show their status in the menu bar.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_http._tcp</string>
+    </array>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key> <true/>
+    </dict>
 </dict>
 </plist>
 PLIST

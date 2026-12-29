@@ -1,4 +1,4 @@
-# SwiftLint config for sudoor — tuned for compact, single-file executables.
+# SwiftLint config for Agentbar — tuned for compact, single-file executables.
 included:
   - Sources
 

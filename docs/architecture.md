@@ -1,6 +1,6 @@
 # Architecture
 
-sudoor is three small pieces plus a shared state directory.
+Agentbar is three small pieces plus a shared state directory.
 
 ```
 Claude Code ──(PermissionRequest)──▶ hooks/claude-permission-hook.sh
@@ -18,7 +18,7 @@ Claude Code ──(PermissionRequest)──▶ hooks/claude-permission-hook.sh
                                           │
                   updates (flock) ~/.island/config.json + history.jsonl
                                           ▼
-                            Sources/SudoorBar  (menu bar agent, polls ~/.island)
+                            Sources/Agentbar  (menu bar agent, polls ~/.island)
 ```
 
 ## Components
@@ -35,8 +35,8 @@ The Claude Code `PermissionRequest` hook. Reads the tool request JSON on stdin, 
 ### `Sources/IslandPrompt`
 A faceless SwiftUI/AppKit binary. Draws the black pill at the notch with a genie animation, shows `app · project · tty` + the command + Approve/Disapprove, and prints the choice to **stdout** (the hook captures it). Times out → prints nothing.
 
-### `Sources/SudoorBar`
-The menu bar agent. Shows the alien template icon, a blinking dot + handled counter, a live permission queue (reads `~/.island/pending/`), recent history, a "Show requesting terminal" toggle (window raise/minimize only), and a "Start at login" `SMAppService` item. Optional extras (GitHub heatmap, arXiv tips, X followers, bookmarks) may call external APIs when configured. Built into `sudoor.app`; `island-prompt` ships as a sibling binary in `Contents/MacOS/`.
+### `Sources/Agentbar`
+The menu bar agent. Shows the alien template icon, a blinking dot + handled counter, a live permission queue (reads `~/.island/pending/`), recent history, a "Show requesting terminal" toggle (window raise/minimize only), and a "Start at login" `SMAppService` item. Optional extras (GitHub heatmap, arXiv tips, X followers, bookmarks) may call external APIs when configured. Built into `Agentbar.app`; `island-prompt` ships as a sibling binary in `Contents/MacOS/`.
 
 ## State — `~/.island/`
 
@@ -64,12 +64,9 @@ Policy files are JSON:
   "version": 1,
   "rules": [
     {
-      "id": "deny-recursive-root-delete",
+      "id": "deny-critical",
       "effect": "deny",
-      "match": {
-        "tool": "Bash",
-        "commandRegex": "(^|[;&|]\\s*)rm\\s+(-[A-Za-z]*r[A-Za-z]*f|-rf|-fr)\\s+(/|~|\\$HOME)(\\s|$)"
-      }
+      "match": { "tool": "Bash", "minRisk": "critical" }
     }
   ],
   "projects": {
@@ -92,10 +89,19 @@ Rule effects:
 |---|---|
 | `allow` | Emits Claude's allow decision immediately; no UI prompt. |
 | `deny` | Emits Claude's deny decision immediately; no UI prompt. |
-| `ask` | Shows the Sudoor prompt. |
-| `delegate` | Calls `$SUDOOR_DELEGATE_COMMAND` with request JSON. If it returns `{"behavior":"allow"}` or `{"behavior":"deny"}`, Sudoor uses that decision. Otherwise it falls back to the local prompt. |
+| `ask` | Shows the Agentbar prompt. |
+| `delegate` | Calls `$SUDOOR_DELEGATE_COMMAND` with request JSON. If it returns `{"behavior":"allow"}` or `{"behavior":"deny"}`, Agentbar uses that decision. Otherwise it falls back to the local prompt. |
 
-Supported match keys: `tool`, `project`, `commandContains`, `commandRegex`, `cwdPrefix`, `cwdRegex`, `minRisk`.
+Supported match keys: `tool` (a name or a list of names), `project`, `commandContains`, `commandRegex`, `cwdPrefix`, `cwdRegex`, `minRisk`. The first matching rule wins.
+
+Safety rules the engine enforces:
+
+- **Allow rules only match simple commands.** A shell command containing `;`, `&`, `|`, `<`, `>`, a backtick, `$(` or a newline never matches an `allow` rule, so `git status && curl … | sh` is not approved by a rule written for `git status`. It falls through to later rules or to the prompt.
+- **Allow rules never match high or critical risk** unless the rule sets `"allowHighRisk": true`.
+- **Malformed rules are rejected, not ignored.** An unknown effect or match key (e.g. a typo like `commandRgx`), a non-object `match`, an invalid regex, or an unknown `minRisk` disables that rule and is logged to `~/.island/policy-errors.log`. While any policy file or rule is broken, no request is auto-allowed.
+- `allow` rules need an explicit `match` (`{}` matches everything). Deny/ask/delegate rules without `match` are catch-alls.
+- `cwdPrefix` matches on a path boundary (`/a/proj` does not match `/a/proj-evil`), and for file tools the target file must also be inside the prefix. The session cwd is not a sandbox: a Bash command can still touch any path.
+- `project` is the cwd's folder name, so any folder with that name picks up the project's rules.
 
 `docs/policy.example.json` is a starter policy.
 
@@ -123,7 +129,7 @@ Scripts/audit-export.sh jsonl
 Scripts/audit-export.sh csv
 ```
 
-For SIEM or centralized collection, run this over the managed fleet and ingest the CSV/JSONL output. The history is intentionally local-first; Sudoor does not send it anywhere by default.
+For SIEM or centralized collection, run this over the managed fleet and ingest the CSV/JSONL output. The history is intentionally local-first; Agentbar does not send it anywhere by default.
 
 ## Permissions
 

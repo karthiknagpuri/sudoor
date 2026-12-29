@@ -1,14 +1,14 @@
-# Contributing to sudoor
+# Contributing to Agentbar
 
-Thanks for helping out. sudoor is small — three files do the real work — so getting in is quick.
+Thanks for helping out. Agentbar is small — three files do the real work — so getting in is quick.
 
 ## Setup
 
 ```sh
-git clone https://github.com/karthiknagpuri/sudoor.git
-cd sudoor
+git clone https://github.com/karthiknagpuri/sudoor.git agentbar
+cd agentbar
 make build        # compile both targets
-make app          # assemble ~/Applications/sudoor.app
+make app          # assemble ~/Applications/Agentbar.app
 make install      # build + install the hook too
 ```
 
@@ -25,7 +25,7 @@ CI (macOS) runs the same: `swift build`, `swiftlint`, the contract test, and a p
 | Path | What |
 |---|---|
 | `Sources/IslandPrompt/` | the notch popup (returns the decision on stdout) |
-| `Sources/SudoorBar/` | the menu bar agent |
+| `Sources/Agentbar/` | the menu bar agent |
 | `hooks/claude-permission-hook.sh` | the Claude Code `PermissionRequest` hook |
 | `Tests/hook-contract.sh` | headless contract test (stubs `island-prompt`) |
 
@@ -45,4 +45,4 @@ See [docs/architecture.md](docs/architecture.md) for how they fit together.
 
 ## Scope
 
-sudoor is intentionally minimal: permission control at the notch for Claude Code. Quota tracking, multi-provider dashboards, and widgets are out of scope by design.
+Agentbar is intentionally minimal: permission control at the notch for Claude Code. Quota tracking, multi-provider dashboards, and widgets are out of scope by design.
