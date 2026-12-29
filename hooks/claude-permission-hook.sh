@@ -30,6 +30,11 @@ case "$TIMEOUT" in
 esac
 SUDOOR_STATE_DIR="${SUDOOR_STATE_DIR:-$HOME/.island}"
 
+# Stock macOS has no flock. Take the lock when it exists and carry on without it
+# otherwise: it only guards rare races between terminals, and under `set -e` a
+# missing command would end the hook before the island ever shows.
+maybe_flock() { command -v flock >/dev/null 2>&1 && flock "$@" 2>/dev/null || true; }
+
 # Keep local debug logs bounded (last N lines).
 rotate_log() {
   local file="$1" max="${2:-5000}"
@@ -337,7 +342,7 @@ cleanup() {
   # Clear the per-session island marker only if it still points at our island.
   if [ -n "${active_pid_file:-}" ] && [ -n "${active_lock:-}" ]; then
     (
-      flock 9
+      maybe_flock 9
       if [ -f "$active_pid_file" ] && [ "$(cat "$active_pid_file" 2>/dev/null || true)" = "${island_pid:-}" ]; then
         rm -f "$active_pid_file" 2>/dev/null || true
       fi
@@ -372,7 +377,7 @@ PY
     active_pid_file="$ACTIVE_DIR/${SESSION_KEY}.pid"
     active_lock="$ACTIVE_DIR/${SESSION_KEY}.lock"
     (
-      flock 9
+      maybe_flock 9
       if [ -f "$active_pid_file" ]; then
         old_pid="$(cat "$active_pid_file" 2>/dev/null || true)"
         case "$old_pid" in
@@ -526,7 +531,7 @@ elif [ -x "$ISLAND" ]; then
   island_pid=$!
   if [ -n "$active_pid_file" ] && [ -n "$active_lock" ]; then
     (
-      flock 9
+      maybe_flock 9
       printf '%s' "$island_pid" > "$active_pid_file"
     ) 9>"$active_lock" 2>/dev/null || true
   fi
