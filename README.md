@@ -4,7 +4,7 @@
   <h1>Agentbar</h1>
   <p><b>Stop babysitting the terminal.</b></p>
   <p>Catch your AI coding agent's permission prompts in a Dynamic Island at the notch.<br>Approve or deny at a glance, then get back to work.</p>
-  <p><a href="https://sudoor.bar">sudoor.bar</a> · macOS 13+ · Apple silicon · MIT</p>
+  <p><a href="docs/install.md">Install</a> · macOS 13+ · Apple silicon · MIT</p>
 </div>
 
 <p align="center">
