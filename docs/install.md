@@ -1,7 +1,7 @@
 # Install
 
 ## Requirements
-- macOS 13+ (Apple silicon), Xcode command-line tools (`swift`), Python 3 (ships with the CLT).
+- macOS 13+ (Apple silicon), Xcode 26 or its command-line tools (Swift 6.2 or newer), Python 3 (ships with the CLT).
 - Claude Code with `PermissionRequest` hook support (or Codex CLI with hook support).
 
 ## 1. Build & install

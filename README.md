@@ -60,6 +60,8 @@ Then add the hook to `~/.claude/settings.json` and restart Claude Code. See [doc
 
 ## Build
 
+Building needs Xcode 26 or newer (Swift 6.2).
+
 ```sh
 swift build -c release      # compiles IslandPrompt + Agentbar
 ./Scripts/build.sh          # assembles ~/Applications/Agentbar.app (ad-hoc signed)

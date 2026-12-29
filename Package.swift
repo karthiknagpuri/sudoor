@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.macOS(.v13)],
     dependencies: [
         // Real VT100/xterm emulator for the Workspace window's embedded terminal.
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.2.0"),
+        // 1.99.2 needs Swift 6.2; older toolchains would quietly pick a version without the output hook.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.2"),
     ],
     targets: [
         .target(name: "AgentbarCore", path: "Sources/AgentbarCore"),
